@@ -1,6 +1,6 @@
 // Type guards for API response validation
 
-import type { TFTData, TFTItem, TFTChampion, TFTTrait, TFTAugment } from '../types/tft';
+import type { TFTData } from '../types/tft';
 
 export function isAssetStatus(obj: unknown): obj is {
   initialized: boolean;

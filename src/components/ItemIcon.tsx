@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { TFTItem } from '../types/tft';
+import { useEffect, useState } from 'react';
+import { type TFTItem } from '../types/tft';
 
 interface ItemIconProps {
   item: TFTItem;
@@ -35,7 +35,7 @@ export function ItemIcon({ item, size = 'medium', getImagePath, onClick }: ItemI
     >
       {imagePath && !imageError ? (
         <img
-          src={`file://${imagePath}`}
+          src={imagePath}
           alt={item.name}
           className="w-full h-full object-cover rounded border-2 border-gray-300 group-hover:border-blue-400 transition-colors"
           onError={() => setImageError(true)}

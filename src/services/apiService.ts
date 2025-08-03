@@ -132,6 +132,23 @@ class ApiService {
       throw error
     }
   }
+
+  async cleanupTempFiles(): Promise<{ success: boolean; message?: string }> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/assets/cleanup`, {
+        method: 'POST'
+      })
+      if (!response.ok) {
+        throw new Error(`Failed to cleanup temp files: ${response.statusText}`)
+      }
+      const data = await response.json()
+      return data
+    } catch (error) {
+      console.warn('Temp cleanup request failed:', error)
+      // Don't throw error for cleanup failures - they're not critical
+      return { success: false, message: error instanceof Error ? error.message : 'Unknown error' }
+    }
+  }
 }
 
 export const apiService = new ApiService()

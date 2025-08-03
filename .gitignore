@@ -52,3 +52,6 @@ Thumbs.db
 CLAUDE.md
 .claude
 *:Zone.Identifier
+
+# ReactBuddy files
+src/dev/

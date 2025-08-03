@@ -4,7 +4,6 @@ import {
   AssetUpdateResult, 
   DownloadProgress,
   AssetManagerError,
-  NetworkError,
   TFTData,
   TFTItem,
   TFTChampion,
@@ -40,7 +39,7 @@ export class AssetManager {
     };
 
     this.versionChecker = new VersionChecker(this.config.cacheDirectory);
-    this.downloader = new AssetDownloader(this.config.cacheDirectory, this.onProgress);
+    this.downloader = new AssetDownloader(this.onProgress);
     this.parser = new AssetParser(this.onProgress);
     this.organizer = new AssetOrganizer(this.config.cacheDirectory, this.onProgress);
   }
@@ -368,7 +367,7 @@ export class AssetManager {
     
     // Update component configs
     this.versionChecker = new VersionChecker(this.config.cacheDirectory);
-    this.downloader = new AssetDownloader(this.config.cacheDirectory, this.onProgress);
+    this.downloader = new AssetDownloader(this.onProgress);
     this.organizer = new AssetOrganizer(this.config.cacheDirectory, this.onProgress);
   }
 }

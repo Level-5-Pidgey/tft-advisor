@@ -1,7 +1,6 @@
 import {createContext, useEffect, useState, type ReactNode, useCallback} from 'react';
 import { apiService } from '../services/apiService';
 import type {TFTData, DownloadProgress} from '../types/tft';
-import { cleanupTempDirectories } from '../utils/tempCleanup';
 
 interface AssetContextType {
     assets: TFTData | null;
@@ -231,24 +230,12 @@ export function AssetProvider({ children }: AssetProviderProps) {
 
     const cleanupOldTempFiles = useCallback(async () => {
         try {
-            console.log('🧹 Cleaning up old temporary files...');
-            const result = await cleanupTempDirectories('./temp', {
-                maxAge: 24 * 60 * 60 * 1000, // 24 hours
-                keepLatest: 2, // Keep latest 2 directories
-                dryRun: false
-            });
-            
-            if (result.deletedDirectories.length > 0) {
-                console.log(`✅ Cleanup complete: removed ${result.deletedDirectories.length} old directories`);
-            } else {
-                console.log('✅ No cleanup needed');
-            }
-            
-            if (result.errors.length > 0) {
-                console.warn('⚠️ Some cleanup errors occurred:', result.errors);
-            }
+            console.log('🧹 Requesting server to clean up old temporary files...');
+            // Request server to handle cleanup since it has filesystem access
+            await apiService.cleanupTempFiles();
+            console.log('✅ Server cleanup request completed');
         } catch (error) {
-            console.warn('⚠️ Temp cleanup failed:', error);
+            console.warn('⚠️ Server temp cleanup request failed:', error);
         }
     }, []);
 

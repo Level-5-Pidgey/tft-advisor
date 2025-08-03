@@ -6,7 +6,9 @@ const ComponentPreviews = () => {
     return (
         <Previews palette={<PaletteTree/>}>
             <ComponentPreview path="/AssetProvider">
-                <></>
+                <AssetProvider>
+                    <div>Asset Provider Preview</div>
+                </AssetProvider>
             </ComponentPreview>
         </Previews>
     );

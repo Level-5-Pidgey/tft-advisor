@@ -180,7 +180,7 @@ export class AssetParser {
           from: item.from || [],
           into: item.into || [],
           isComponent: (item.depth || 0) <= 1 && !(item.into && item.into.length > 0),
-          isCompleted: (item.depth || 0) > 1 || (item.from && item.from.length > 0)
+          isCompleted: (item.depth || 0) > 1 || Boolean(item.from && item.from.length > 0)
         };
       }
 

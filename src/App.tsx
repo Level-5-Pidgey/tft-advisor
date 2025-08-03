@@ -1,5 +1,6 @@
 import { useAssetContext } from './hooks/useAssetContext'
 import { LoadingOverlay, AssetLoadingBar } from './components/loading'
+import { BoardStateInput } from './components/board'
 import './App.css'
 
 function AppContent() {
@@ -72,23 +73,49 @@ function AppContent() {
         </header>
 
         {/* Main Content */}
-        <main className="max-w-7xl mx-auto p-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Input Panel */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className="bg-gray-800 rounded-lg p-6">
-                <h2 className="text-xl font-semibold mb-4">Current Board State</h2>
-                <p className="text-gray-400">
-                  Input your current items, units, and augments to get personalized composition recommendations.
-                </p>
-                {/* TODO: Add input components */}
-              </div>
+        <main className="max-w-full mx-auto p-6">
+          <div className="grid grid-cols-4 gap-6 h-[calc(100vh-120px)]">
+            {/* Board State Input - Takes up 3 columns */}
+            <div className="col-span-3">
+              <BoardStateInput 
+                data={assets}
+                getItemImagePath={async (itemId: string) => {
+                  // Use API service for HTTP-based image serving
+                  try {
+                    const { apiService } = await import('./services/apiService');
+                    return await apiService.getImagePath('items', itemId);
+                  } catch (error) {
+                    console.warn('Failed to get item image path:', error);
+                    return null;
+                  }
+                }}
+                getChampionImagePath={async (championId: string) => {
+                  // Use API service for HTTP-based image serving
+                  try {
+                    const { apiService } = await import('./services/apiService');
+                    return await apiService.getImagePath('champions', championId);
+                  } catch (error) {
+                    console.warn('Failed to get champion image path:', error);
+                    return null;
+                  }
+                }}
+                getAugmentImagePath={async (augmentId: string) => {
+                  // Use API service for HTTP-based image serving
+                  try {
+                    const { apiService } = await import('./services/apiService');
+                    return await apiService.getImagePath('augments', augmentId);
+                  } catch (error) {
+                    console.warn('Failed to get augment image path:', error);
+                    return null;
+                  }
+                }}
+              />
             </div>
 
-            {/* Recommendations Panel */}
-            <div className="space-y-6">
-              <div className="bg-gray-800 rounded-lg p-6">
-                <h2 className="text-xl font-semibold mb-4">Recommended Compositions</h2>
+            {/* Recommendations Panel - Takes up 1 column */}
+            <div className="col-span-1 space-y-6">
+              <div className="bg-gray-800 rounded-lg p-6 h-full">
+                <h2 className="text-xl font-semibold mb-4 text-white">Recommended Compositions</h2>
                 {error ? (
                   <div className="text-red-400 text-sm">
                     <p className="font-semibold mb-2">❌ Unable to load TFT data</p>
@@ -101,11 +128,27 @@ function AppContent() {
                     </button>
                   </div>
                 ) : (
-                  <p className="text-gray-400">
-                    Recommendations will appear here based on your board state.
-                  </p>
+                  <div className="space-y-4">
+                    <p className="text-gray-400 text-sm">
+                      Select items, champions, and augments to see personalized composition recommendations.
+                    </p>
+                    
+                    {/* Placeholder for recommendation components */}
+                    <div className="space-y-3">
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <div key={i} className="bg-gray-700 rounded-lg p-3 opacity-50">
+                          <div className="flex items-center gap-2 mb-2">
+                            <div className="w-4 h-4 bg-tft-gold rounded"></div>
+                            <span className="text-sm font-medium text-gray-300">Composition {i}</span>
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            Score: --/100 | Missing: -- items
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                {/* TODO: Add recommendation components */}
               </div>
             </div>
           </div>

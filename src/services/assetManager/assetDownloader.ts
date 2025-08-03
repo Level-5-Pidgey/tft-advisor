@@ -8,7 +8,6 @@ export class AssetDownloader {
   private static readonly TARBALL_BASE_URL = 'https://ddragon.leagueoflegends.com/cdn';
 
   constructor(
-    private cacheDirectory: string,
     private onProgress?: (progress: DownloadProgress) => void
   ) {}
 

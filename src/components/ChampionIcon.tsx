@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { TFTChampion } from '../types/tft';
+import { useEffect, useState } from 'react';
+import { type TFTChampion } from '../types/tft';
+import type { ChampionStarLevel } from '../types/champion';
 
 interface ChampionIconProps {
   champion: TFTChampion;
-  starLevel?: 1 | 2 | 3;
+  starLevel?: ChampionStarLevel;
   size?: 'small' | 'medium' | 'large';
   getImagePath: (championId: string) => Promise<string | null>;
   onClick?: () => void;
@@ -26,7 +27,8 @@ const costColors = {
 const starColors = {
   1: 'text-gray-400',
   2: 'text-yellow-400',
-  3: 'text-yellow-500'
+  3: 'text-yellow-500',
+  4: 'text-teal-400'
 };
 
 export function ChampionIcon({ 
@@ -49,7 +51,7 @@ export function ChampionIcon({
   }, [champion.id, getImagePath]);
 
   const costColor = costColors[champion.cost as keyof typeof costColors] || 'border-gray-400';
-  const starColor = starColors[starLevel];
+  const starColor = starColors[starLevel as keyof typeof starColors] || 'text-gray-400';
 
   return (
     <div 
@@ -59,7 +61,7 @@ export function ChampionIcon({
     >
       {imagePath && !imageError ? (
         <img
-          src={`file://${imagePath}`}
+          src={imagePath}
           alt={champion.name}
           className={`w-full h-full object-cover rounded border-2 ${costColor} group-hover:border-opacity-100 border-opacity-70 transition-all`}
           onError={() => setImageError(true)}

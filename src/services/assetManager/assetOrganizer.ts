@@ -1,13 +1,13 @@
-import { 
+import type { 
   TFTData, 
   AssetCache, 
   DownloadProgress, 
-  AssetManagerError,
   TFTItem,
   TFTChampion,
   TFTTrait,
   TFTAugment
 } from '../../types/tft';
+import { AssetManagerError } from '../../types/tft';
 import { FileUtils } from '../../utils/fileUtils';
 
 // Generic interface for entities that have images
@@ -321,7 +321,12 @@ export class AssetOrganizer {
         version: string;
         lastUpdated: string;
         data: TFTData;
-        imagePaths: Record<string, Record<string, string>>;
+        imagePaths: {
+          items: Record<string, string>;
+          champions: Record<string, string>;
+          traits: Record<string, string>;
+          augments: Record<string, string>;
+        };
       }>(cacheFile);
 
       if (!cachedData) {

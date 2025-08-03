@@ -138,7 +138,7 @@ export class FileUtils {
         }
 
         await new Promise<void>((resolve, reject) => {
-          writer.end((error) => {
+          writer.end((error?: Error) => {
             if (error) reject(error);
             else resolve();
           });
