@@ -62,6 +62,9 @@ export class FileUtils {
     try {
       if (await fs.pathExists(dirPath)) {
         await fs.remove(dirPath);
+        console.log(`Successfully deleted directory: ${dirPath}`);
+      } else {
+        console.log(`Directory does not exist, skipping deletion: ${dirPath}`);
       }
     } catch (error) {
       throw new AssetManagerError(
@@ -108,6 +111,7 @@ export class FileUtils {
     try {
       const tempDir = path.join(process.cwd(), 'temp', `${prefix}${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
       await this.ensureDirectory(tempDir);
+      console.log(`Created temporary directory: ${tempDir}`);
       return tempDir;
     } catch (error) {
       throw new AssetManagerError(
@@ -176,6 +180,33 @@ export class FileUtils {
 
   static joinPath(...paths: string[]): string {
     return path.join(...paths);
+  }
+
+  static async cleanupTempDirectories(olderThanHours: number = 24): Promise<void> {
+    try {
+      const tempBase = path.join(process.cwd(), 'temp');
+      if (!(await this.pathExists(tempBase))) {
+        return;
+      }
+
+      const cutoffTime = Date.now() - (olderThanHours * 60 * 60 * 1000);
+      const tempDirs = await this.listFiles(tempBase);
+      
+      for (const dir of tempDirs) {
+        const fullPath = path.join(tempBase, dir);
+        try {
+          const stats = await fs.stat(fullPath);
+          if (stats.isDirectory() && stats.mtime.getTime() < cutoffTime) {
+            console.log(`Cleaning up old temp directory: ${fullPath}`);
+            await this.deleteDirectory(fullPath);
+          }
+        } catch (error) {
+          console.warn(`Failed to cleanup temp directory ${fullPath}:`, error);
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to cleanup temp directories:', error);
+    }
   }
 
   static getBaseName(filePath: string, ext?: string): string {

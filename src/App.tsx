@@ -1,6 +1,7 @@
 import { useAssetContext } from './hooks/useAssetContext'
 import { LoadingOverlay, AssetLoadingBar } from './components/loading'
 import { BoardStateInput } from './components/board'
+import { HeaderSearch } from './components/HeaderSearch'
 import './App.css'
 
 function AppContent() {
@@ -53,99 +54,94 @@ function AppContent() {
   // Show main app content when assets are loaded
   if (assets) {
     return (
-      <div className="min-h-screen bg-gray-900 text-white">
+      <div className="h-screen bg-gray-900 text-white flex flex-col">
         {/* Header */}
-        <header className="bg-gray-800 border-b border-gray-700 p-4">
-          <div className="max-w-7xl mx-auto flex items-center justify-between">
-            <h1 className="text-2xl font-bold text-tft-gold">TFT Advisor</h1>
-            <div className="flex items-center gap-4">
+        <header className="bg-gray-800 border-b border-gray-600 p-4 flex-shrink-0">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-6">
+            <h1 className="text-2xl font-bold text-tft-gold flex-shrink-0">TFT Advisor</h1>
+            
+            {/* Search Bar in Header */}
+            <HeaderSearch
+              data={assets}
+            />
+            
+            <div className="flex items-center gap-4 flex-shrink-0">
               <button
                 onClick={() => setLoadingMode('minimal')}
-                className="px-3 py-1 text-sm bg-gray-700 hover:bg-gray-600 rounded transition-colors"
+                className="px-3 py-1.5 text-sm bg-gray-600 hover:bg-gray-500 text-white rounded border border-gray-500 transition-colors"
               >
                 Check for Updates
               </button>
-              <div className="text-sm text-gray-400">
-                Assets: {assets.version}
+              <div className="text-sm text-gray-300">
+                Assets: <span className="text-tft-gold">{assets.version}</span>
               </div>
             </div>
           </div>
         </header>
 
         {/* Main Content */}
-        <main className="max-w-full mx-auto p-6">
-          <div className="grid grid-cols-4 gap-6 h-[calc(100vh-120px)]">
-            {/* Board State Input - Takes up 3 columns */}
-            <div className="col-span-3">
+        <main className="flex-1 p-6 overflow-hidden">
+          <div className="flex gap-6 h-full">
+            {/* Left Panel - Board State Input */}
+            <div className="w-2/3 bg-gray-800 rounded-lg border border-gray-600">
               <BoardStateInput 
                 data={assets}
-                getItemImagePath={async (itemId: string) => {
-                  // Use API service for HTTP-based image serving
-                  try {
-                    const { apiService } = await import('./services/apiService');
-                    return await apiService.getImagePath('items', itemId);
-                  } catch (error) {
-                    console.warn('Failed to get item image path:', error);
-                    return null;
-                  }
-                }}
-                getChampionImagePath={async (championId: string) => {
-                  // Use API service for HTTP-based image serving
-                  try {
-                    const { apiService } = await import('./services/apiService');
-                    return await apiService.getImagePath('champions', championId);
-                  } catch (error) {
-                    console.warn('Failed to get champion image path:', error);
-                    return null;
-                  }
-                }}
-                getAugmentImagePath={async (augmentId: string) => {
-                  // Use API service for HTTP-based image serving
-                  try {
-                    const { apiService } = await import('./services/apiService');
-                    return await apiService.getImagePath('augments', augmentId);
-                  } catch (error) {
-                    console.warn('Failed to get augment image path:', error);
-                    return null;
-                  }
-                }}
               />
             </div>
 
-            {/* Recommendations Panel - Takes up 1 column */}
-            <div className="col-span-1 space-y-6">
-              <div className="bg-gray-800 rounded-lg p-6 h-full">
-                <h2 className="text-xl font-semibold mb-4 text-white">Recommended Compositions</h2>
+            {/* Right Panel - Recommendations */}
+            <div className="w-1/3 bg-gray-800 rounded-lg border border-gray-600 flex flex-col">
+              <div style={{ padding: '24px', borderBottom: '1px solid #374151' }}>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: '600', color: 'white' }}>Recommended Team Compositions</h2>
+              </div>
+              
+              <div style={{ flex: 1, padding: '24px', overflowY: 'auto' }}>
                 {error ? (
-                  <div className="text-red-400 text-sm">
-                    <p className="font-semibold mb-2">❌ Unable to load TFT data</p>
-                    <p className="mb-2">{error.message}</p>
+                  <div style={{ color: '#f87171', fontSize: '0.875rem' }}>
+                    <p style={{ fontWeight: '600', marginBottom: '8px' }}>❌ Unable to load TFT data</p>
+                    <p style={{ marginBottom: '8px' }}>{error.message}</p>
                     <button 
                       onClick={retry}
-                      className="px-3 py-1 bg-red-600 hover:bg-red-500 rounded text-white transition-colors"
+                      style={{ padding: '4px 12px', backgroundColor: '#dc2626', color: 'white', borderRadius: '4px', border: 'none', cursor: 'pointer' }}
                     >
                       Retry
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-4">
-                    <p className="text-gray-400 text-sm">
-                      Select items, champions, and augments to see personalized composition recommendations.
-                    </p>
-                    
-                    {/* Placeholder for recommendation components */}
-                    <div className="space-y-3">
-                      {[1, 2, 3, 4, 5].map((i) => (
-                        <div key={i} className="bg-gray-700 rounded-lg p-3 opacity-50">
-                          <div className="flex items-center gap-2 mb-2">
-                            <div className="w-4 h-4 bg-tft-gold rounded"></div>
-                            <span className="text-sm font-medium text-gray-300">Composition {i}</span>
-                          </div>
-                          <div className="text-xs text-gray-500">
-                            Score: --/100 | Missing: -- items
-                          </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {/* Recommendation Cards */}
+                    {[
+                      { name: "Recommended Comp #1", score: 100, units: ["unit1", "unit2", "unit3"] },
+                      { name: "Recommended Comp #2", score: 90, units: ["unit4", "unit5"] }
+                    ].map((comp, i) => (
+                      <div key={i} style={{ backgroundColor: '#374151', borderRadius: '8px', padding: '16px', border: '1px solid #4b5563', cursor: 'pointer' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                          <h3 style={{ fontWeight: '600', color: 'white' }}>{comp.name}</h3>
+                          <span style={{ color: 'white', fontWeight: 'bold', fontSize: '1.125rem' }}>Score: <span style={{ color: '#c9aa71' }}>{comp.score}</span></span>
                         </div>
-                      ))}
+                        
+                        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                          {comp.units.map((unitName, idx) => (
+                            <div key={idx} style={{ width: '32px', height: '32px', backgroundColor: '#4b5563', border: '1px solid #6b7280', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', color: 'white', fontWeight: '600' }}>
+                              {unitName.slice(0, 4)}
+                            </div>
+                          ))}
+                        </div>
+                        
+                        <div style={{ fontSize: '0.75rem', color: '#9ca3af', marginBottom: '8px' }}>
+                          Missing: -- items
+                        </div>
+                        
+                        <button style={{ width: '100%', marginTop: '8px', padding: '8px 12px', backgroundColor: '#c9aa71', color: '#1f2937', borderRadius: '6px', fontSize: '0.875rem', fontWeight: '600', border: 'none', cursor: 'pointer' }}>
+                          View Guide
+                        </button>
+                      </div>
+                    ))}
+                    
+                    {/* Placeholder message */}
+                    <div style={{ textAlign: 'center', padding: '32px 0', color: '#6b7280' }}>
+                      <div style={{ fontSize: '2rem', marginBottom: '8px' }}>⚡</div>
+                      <p style={{ fontSize: '0.875rem' }}>Add items and units to see recommendations</p>
                     </div>
                   </div>
                 )}

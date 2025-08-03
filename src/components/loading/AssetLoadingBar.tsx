@@ -10,13 +10,13 @@ interface AssetLoadingBarProps {
   className?: string;
 }
 
-const stages: DownloadProgress['stage'][] = ['downloading', 'extracting', 'parsing', 'organizing', 'complete'];
+const stages: DownloadProgress['stage'][] = ['connecting', 'downloading', 'extracting', 'processing', 'complete'];
 
 const stageLabels = {
-  downloading: 'Downloading Assets',
-  extracting: 'Extracting Files',
-  parsing: 'Processing Data',
-  organizing: 'Organizing Cache',
+  connecting: 'Connecting to Riot Servers',
+  downloading: 'Downloading Game Assets',
+  extracting: 'Extracting Asset Files',
+  processing: 'Processing & Organizing',
   complete: 'Complete'
 };
 
@@ -585,10 +585,10 @@ export function AssetLoadingBar({
 
 function getStageOrder(stage: DownloadProgress['stage']): number {
   const order = {
-    downloading: 1,
-    extracting: 2,
-    parsing: 3,
-    organizing: 4,
+    connecting: 1,
+    downloading: 2,
+    extracting: 3,
+    processing: 4,
     complete: 5,
   };
   return order[stage] || 0;

@@ -48,14 +48,32 @@ export function useUnifiedSearch({
       });
     });
 
-    // Add champions to search data
-    Object.values(data.champions).forEach(champion => {
-      searchData.push({
-        id: champion.id,
-        name: champion.name,
-        type: 'champion',
-        data: champion,
-        category: `${champion.cost} cost`
+    // Add champions to search data (deduplicate by name, keeping only one per cost)
+    const championsByName = new Map<string, { champion: TFTChampion, key: string }[]>();
+    Object.entries(data.champions).forEach(([key, champion]) => {
+      if (!championsByName.has(champion.name)) {
+        championsByName.set(champion.name, []);
+      }
+      championsByName.get(champion.name)!.push({ champion, key });
+    });
+
+    // For each champion name, only include one per cost tier (prefer the first one found)
+    championsByName.forEach((championEntries) => {
+      const championsByCost = new Map<number, { champion: TFTChampion, key: string }>();
+      championEntries.forEach(({ champion, key }) => {
+        if (!championsByCost.has(champion.cost)) {
+          championsByCost.set(champion.cost, { champion, key });
+        }
+      });
+
+      championsByCost.forEach(({ champion, key }) => {
+        searchData.push({
+          id: key, // Use the full key instead of just champion.id
+          name: champion.name,
+          type: 'champion',
+          data: champion,
+          category: `${champion.cost} cost`
+        });
       });
     });
 

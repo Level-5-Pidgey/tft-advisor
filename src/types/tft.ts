@@ -129,7 +129,7 @@ export interface DownloadProgress {
   downloaded: number;
   total: number;
   percentage: number;
-  stage: 'downloading' | 'extracting' | 'parsing' | 'organizing' | 'complete';
+  stage: 'connecting' | 'downloading' | 'extracting' | 'processing' | 'complete';
   message: string;
   speed?: number; // bytes per second
   eta?: number; // estimated time remaining in seconds

@@ -6,10 +6,15 @@ import { FileUtils } from '../../utils/fileUtils';
 
 export class AssetDownloader {
   private static readonly TARBALL_BASE_URL = 'https://ddragon.leagueoflegends.com/cdn';
+  private extractionProgressHandler?: (progress: DownloadProgress) => void;
 
   constructor(
     private onProgress?: (progress: DownloadProgress) => void
   ) {}
+  
+  setExtractionProgressHandler(handler: (progress: DownloadProgress) => void) {
+    this.extractionProgressHandler = handler;
+  }
 
   async downloadAndExtractAssets(version: string): Promise<string> {
     const tempDir = await FileUtils.createTemporaryDirectory(`tft-${version}-`);
@@ -40,7 +45,7 @@ export class AssetDownloader {
         await this.downloadTarball(tarballUrl, tarballPath);
       }
 
-      // Step 2: Extract tarball
+      // Step 2: Extract tarball (switch to extraction progress handler)
       const extractedDir = await this.extractTarball(tarballPath, tempDir, version);
 
       // Return the path to the extracted content
@@ -58,6 +63,9 @@ export class AssetDownloader {
       console.log(`Cleaning up temporary directory: ${tempDir}`);
       await FileUtils.deleteDirectory(tempDir);
       console.log('Temporary directory cleaned up successfully');
+      
+      // Also cleanup any other old temp directories
+      await FileUtils.cleanupTempDirectories(1); // Cleanup temp dirs older than 1 hour
     } catch (error) {
       console.warn(`Failed to cleanup temp directory ${tempDir}:`, error);
     }
@@ -83,7 +91,7 @@ export class AssetDownloader {
       downloaded: 0,
       total: 0,
       percentage: 0,
-      stage: 'downloading',
+      stage: 'connecting',
       message: 'Connecting to Riot Data Dragon servers...',
       startTime
     });
@@ -121,12 +129,15 @@ export class AssetDownloader {
             }
           }
 
+          // Switch to downloading stage once we start receiving data
+          const currentStage = downloaded > 0 ? 'downloading' : 'connecting';
+          
           this.reportProgress({
             downloaded,
             total,
-            percentage,
-            stage: 'downloading',
-            message: progressMessage,
+            percentage: currentStage === 'downloading' ? percentage : 5, // Show 5% progress during connecting
+            stage: currentStage,
+            message: currentStage === 'connecting' ? 'Connecting to Riot Data Dragon servers...' : progressMessage,
             speed: speed > 0 ? speed : undefined,
             eta: eta && eta < 3600 ? eta : undefined, // Only show ETA if less than 1 hour
             startTime
@@ -170,7 +181,7 @@ export class AssetDownloader {
   private async extractTarball(tarballPath: string, tempDir: string, version: string): Promise<string> {
     const startTime = Date.now();
     
-    this.reportProgress({
+    this.reportExtractionProgress({
       downloaded: 0,
       total: 0,
       percentage: 0,
@@ -192,16 +203,16 @@ export class AssetDownloader {
         onentry: () => totalEntries++
       });
 
-      this.reportProgress({
+      this.reportExtractionProgress({
         downloaded: 0,
-        total: 0,
-        percentage: 10,
+        total: totalEntries,
+        percentage: 0,
         stage: 'extracting',
-        message: `Extracting ${totalEntries} files...`,
+        message: `Preparing to extract ${totalEntries} files...`,
         subProgress: {
           current: 0,
           total: totalEntries,
-          label: 'Files extracted'
+          label: 'Files prepared'
         },
         startTime
       });
@@ -224,26 +235,29 @@ export class AssetDownloader {
         },
         onentry: (entry) => {
           extractedCount++;
-          const percentage = 10 + Math.round((extractedCount / totalEntries) * 80); // 10-90%
+          const percentage = Math.round((extractedCount / totalEntries) * 100);
           
           // Log first few entries to understand structure
           if (extractedCount <= 20) {
             console.log(`Extracting entry ${extractedCount}: ${entry.path} (type: ${entry.type})`);
           }
           
-          this.reportProgress({
-            downloaded: 0,
-            total: 0,
-            percentage,
-            stage: 'extracting',
-            message: `Extracting TFT assets: ${extractedCount}/${totalEntries}`,
-            subProgress: {
-              current: extractedCount,
+          // Update progress more frequently for better UX
+          if (extractedCount % 10 === 0 || extractedCount <= 50) {
+            this.reportExtractionProgress({
+              downloaded: extractedCount,
               total: totalEntries,
-              label: 'Files extracted'
-            },
-            startTime
-          });
+              percentage,
+              stage: 'extracting',
+              message: `Extracting TFT assets: ${extractedCount}/${totalEntries}`,
+              subProgress: {
+                current: extractedCount,
+                total: totalEntries,
+                label: 'Files extracted'
+              },
+              startTime
+            });
+          }
         },
         onwarn: (code, message) => {
           console.warn(`Tar warning (${code}): ${message}`);
@@ -304,12 +318,17 @@ export class AssetDownloader {
       const fullVersionPath = FileUtils.joinPath(extractDir, versionDir);
       console.log(`Using version path: ${fullVersionPath}`);
 
-      this.reportProgress({
-        downloaded: 0,
-        total: 0,
+      this.reportExtractionProgress({
+        downloaded: totalEntries,
+        total: totalEntries,
         percentage: 100,
         stage: 'extracting',
-        message: 'Extraction completed',
+        message: `Successfully extracted ${totalEntries} files`,
+        subProgress: {
+          current: totalEntries,
+          total: totalEntries,
+          label: 'Files extracted'
+        },
         startTime
       });
 
@@ -383,6 +402,14 @@ export class AssetDownloader {
 
   private reportProgress(progress: DownloadProgress): void {
     if (this.onProgress) {
+      this.onProgress(progress);
+    }
+  }
+  
+  private reportExtractionProgress(progress: DownloadProgress): void {
+    if (this.extractionProgressHandler) {
+      this.extractionProgressHandler(progress);
+    } else if (this.onProgress) {
       this.onProgress(progress);
     }
   }

@@ -9,6 +9,16 @@ import {
 } from '../../types/tft';
 import { FileUtils } from '../../utils/fileUtils';
 
+// Constants
+export const TUTORIAL_ASSET_IDENTIFIER = 'TFTTutorial_';
+
+// Helper function to check if an asset is a tutorial asset
+export const isTutorialAsset = (id: string, assetId?: string, imagePath?: string): boolean => {
+  return id.includes(TUTORIAL_ASSET_IDENTIFIER) || 
+         (assetId?.includes(TUTORIAL_ASSET_IDENTIFIER) ?? false) || 
+         (imagePath?.includes(TUTORIAL_ASSET_IDENTIFIER) ?? false);
+};
+
 interface RiotTFTItem {
   id: string;
   name: string;
@@ -111,7 +121,7 @@ export class AssetParser {
       downloaded: 0,
       total: 4,
       percentage: 0,
-      stage: 'parsing',
+      stage: 'processing',
       message: 'Starting asset parsing...'
     });
 
@@ -128,7 +138,7 @@ export class AssetParser {
         downloaded: 4,
         total: 4,
         percentage: 100,
-        stage: 'parsing',
+        stage: 'processing',
         message: 'Asset parsing completed'
       });
 
@@ -153,7 +163,7 @@ export class AssetParser {
       downloaded: 1,
       total: 4,
       percentage: 25,
-      stage: 'parsing',
+      stage: 'processing',
       message: 'Parsing items...'
     });
 
@@ -169,6 +179,11 @@ export class AssetParser {
       const items: Record<string, TFTItem> = {};
       
       for (const [id, item] of Object.entries(rawData.data)) {
+        // Skip tutorial assets
+        if (isTutorialAsset(id, item.id, item.image?.full)) {
+          continue;
+        }
+
         items[id] = {
           id: item.id,
           name: item.name,
@@ -199,7 +214,7 @@ export class AssetParser {
       downloaded: 2,
       total: 4,
       percentage: 50,
-      stage: 'parsing',
+      stage: 'processing',
       message: 'Parsing champions...'
     });
 
@@ -232,6 +247,11 @@ export class AssetParser {
       console.log(`First champion (${firstChampionId}) structure:`, JSON.stringify(firstChampion, null, 2));
       
       for (const [id, champion] of Object.entries(rawData.data)) {
+        // Skip tutorial assets
+        if (isTutorialAsset(id, champion.id, champion.image?.full)) {
+          continue;
+        }
+
         // Map tier to cost (tier is what the JSON actually uses)
         const cost = champion.cost || champion.tier || 1;
         
@@ -266,7 +286,7 @@ export class AssetParser {
       downloaded: 3,
       total: 4,
       percentage: 75,
-      stage: 'parsing',
+      stage: 'processing',
       message: 'Parsing traits...'
     });
 
@@ -333,7 +353,7 @@ export class AssetParser {
       downloaded: 4,
       total: 4,
       percentage: 100,
-      stage: 'parsing',
+      stage: 'processing',
       message: 'Parsing augments...'
     });
 
@@ -359,6 +379,11 @@ export class AssetParser {
       const augments: Record<string, TFTAugment> = {};
       
       for (const [id, augment] of Object.entries(rawData.data)) {
+        // Skip tutorial assets
+        if (isTutorialAsset(id, augment.id, augment.image?.full)) {
+          continue;
+        }
+
         // Map tier number to string
         let tier: 'silver' | 'gold' | 'prismatic' = 'silver';
         if (augment.tier === 2) tier = 'gold';

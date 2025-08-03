@@ -1,8 +1,8 @@
 #root {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+  width: 100%;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
 }
 
 .logo {
@@ -43,6 +43,85 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Custom diamond shapes for TFT units and augments */
+.diamond-unit {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  background: #374151;
+  border: 2px solid #4b5563;
+  transform: rotate(45deg);
+  transition: border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.diamond-unit:hover {
+  border-color: #c9aa71;
+}
+
+.diamond-unit-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: white;
+  pointer-events: none;
+}
+
+.diamond-augment {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  background: #374151;
+  border: 2px solid #4b5563;
+  transform: rotate(45deg);
+  transition: border-color 0.2s ease;
+  cursor: pointer;
+}
+
+.diamond-augment:hover {
+  border-color: #c9aa71;
+}
+
+.diamond-augment-content {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-45deg);
+  text-align: center;
+  font-size: 12px;
+  font-weight: bold;
+  color: white;
+  pointer-events: none;
+}
+
+/* Star indicators */
+.star-indicators {
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+}
+
+.star {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.star.filled {
+  background-color: #c9aa71;
+}
+
+.star.empty {
+  background-color: #4b5563;
 }
 
 @media (prefers-reduced-motion: no-preference) {

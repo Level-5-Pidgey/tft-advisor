@@ -6,7 +6,7 @@ interface ChampionIconProps {
   champion: TFTChampion;
   starLevel?: ChampionStarLevel;
   size?: 'small' | 'medium' | 'large';
-  getImagePath: (championId: string) => Promise<string | null>;
+  getImagePath?: (championId: string) => Promise<string | null>;
   onClick?: () => void;
 }
 
@@ -24,34 +24,31 @@ const costColors = {
   5: 'border-yellow-400'
 };
 
-const starColors = {
-  1: 'text-gray-400',
-  2: 'text-yellow-400',
-  3: 'text-yellow-500',
-  4: 'text-teal-400'
-};
 
 export function ChampionIcon({ 
   champion, 
-  starLevel = 1, 
+  starLevel = 1, // Kept for interface compatibility, stars displayed by parent component
   size = 'medium', 
-  getImagePath, 
   onClick 
 }: ChampionIconProps) {
+  // Suppress unused variable warning - starLevel kept for interface compatibility
+  void starLevel;
   const [imagePath, setImagePath] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
-    getImagePath(champion.id).then(path => {
-      setImagePath(path);
+    // Use the image path from public assets
+    if (champion.image?.full) {
+      const imageUrl = `/assets/extracted/champions/${champion.image.full}`;
+      setImagePath(imageUrl);
       setImageError(false);
-    }).catch(() => {
+    } else {
       setImageError(true);
-    });
-  }, [champion.id, getImagePath]);
+      setImagePath(null);
+    }
+  }, [champion]);
 
   const costColor = costColors[champion.cost as keyof typeof costColors] || 'border-gray-400';
-  const starColor = starColors[starLevel as keyof typeof starColors] || 'text-gray-400';
 
   return (
     <div 
@@ -67,8 +64,8 @@ export function ChampionIcon({
           onError={() => setImageError(true)}
         />
       ) : (
-        <div className={`w-full h-full bg-gray-300 rounded border-2 ${costColor} flex items-center justify-center text-xs text-gray-600`}>
-          {imageError ? '?' : '...'}
+        <div className={`w-full h-full bg-gray-700 rounded border-2 ${costColor} flex items-center justify-center text-xs font-bold text-white`}>
+          {imageError ? champion.name.slice(0, 3).toUpperCase() : '...'}
         </div>
       )}
       
@@ -77,14 +74,6 @@ export function ChampionIcon({
         {champion.cost}
       </div>
       
-      {/* Star level indicator */}
-      {starLevel > 1 && (
-        <div className="absolute -bottom-1 -right-1 flex">
-          {Array.from({ length: starLevel }, (_, i) => (
-            <span key={i} className={`text-xs ${starColor}`}>★</span>
-          ))}
-        </div>
-      )}
       
       {/* Traits preview */}
       {champion.traits.length > 0 && (

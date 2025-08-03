@@ -23,6 +23,15 @@ export class AssetManager {
   private organizer: AssetOrganizer;
   private config: AssetManagerConfig;
   private cache: AssetCache | null = null;
+  
+  // Stage allocation percentages (total should be 100)
+  private readonly stageAllocations = {
+    connecting: { start: 0, range: 5 },    // 0-5%
+    downloading: { start: 5, range: 60 },  // 5-65% 
+    extracting: { start: 65, range: 25 },  // 65-90%
+    processing: { start: 90, range: 10 },  // 90-100%
+    complete: { start: 100, range: 0 }     // 100%
+  };
 
   constructor(
     config: Partial<AssetManagerConfig> = {},
@@ -39,9 +48,9 @@ export class AssetManager {
     };
 
     this.versionChecker = new VersionChecker(this.config.cacheDirectory);
-    this.downloader = new AssetDownloader(this.onProgress);
-    this.parser = new AssetParser(this.onProgress);
-    this.organizer = new AssetOrganizer(this.config.cacheDirectory, this.onProgress);
+    this.downloader = new AssetDownloader(this.createStageProgressHandler('downloading'));
+    this.parser = new AssetParser(this.createStageProgressHandler('processing'));
+    this.organizer = new AssetOrganizer(this.config.cacheDirectory, this.createStageProgressHandler('processing'));
   }
 
   async initialize(): Promise<AssetUpdateResult> {
@@ -50,12 +59,13 @@ export class AssetManager {
         downloaded: 0,
         total: 0,
         percentage: 0,
-        stage: 'downloading',
+        stage: 'connecting',
         message: 'Initializing Asset Manager...'
       });
 
-      // Create cache directory
+      // Create cache directory and cleanup old temp files
       await FileUtils.ensureDirectory(this.config.cacheDirectory);
+      await FileUtils.cleanupTempDirectories(24); // Cleanup temp dirs older than 24 hours
 
       // Try to load existing cache first
       const existingCache = await this.organizer.loadCachedAssets();
@@ -137,7 +147,10 @@ export class AssetManager {
       const currentVersion = await this.versionChecker.getCurrentVersion();
       console.info(`Updating assets to version ${currentVersion}`);
 
-      // Download and extract assets
+      // Set up extraction progress handler
+      this.downloader.setExtractionProgressHandler(this.createStageProgressHandler('extracting'));
+      
+      // Download and extract assets (handled by stage progress handlers)
       tempDir = await this.downloader.downloadAndExtractAssets(currentVersion);
 
       // Validate extracted assets
@@ -145,7 +158,7 @@ export class AssetManager {
         throw new AssetManagerError('Downloaded assets failed validation', 'VALIDATION_ERROR');
       }
 
-      // Parse assets
+      // Parse assets (progress handled by parser's stage progress handler)
       const parsedData = await this.parser.parseAssets(tempDir, currentVersion);
 
       // Validate parsed data
@@ -156,7 +169,7 @@ export class AssetManager {
       // Clean up old assets before organizing new ones
       await this.organizer.cleanupOldAssets();
 
-      // Organize and cache assets
+      // Organize and cache assets (progress handled by organizer's stage progress handler)
       const cache = await this.organizer.organizeAssets(parsedData, tempDir);
 
       // Validate final cache
@@ -342,6 +355,21 @@ export class AssetManager {
     }
   }
 
+  private createStageProgressHandler(stage: DownloadProgress['stage']) {
+    return (progress: DownloadProgress) => {
+      // Map stage progress to overall progress
+      const allocation = this.stageAllocations[stage];
+      const stagePercentage = Math.min(100, Math.max(0, progress.percentage));
+      const overallPercentage = allocation.start + (stagePercentage * allocation.range) / 100;
+      
+      this.reportProgress({
+        ...progress,
+        stage,
+        percentage: Math.round(overallPercentage)
+      });
+    };
+  }
+  
   private reportProgress(progress: DownloadProgress): void {
     if (this.config.enableProgressTracking && this.onProgress) {
       this.onProgress(progress);

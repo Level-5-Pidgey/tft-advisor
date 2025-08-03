@@ -45,7 +45,7 @@ export class AssetOrganizer {
       downloaded: 0,
       total: 4,
       percentage: 0,
-      stage: 'organizing',
+      stage: 'processing',
       message: 'Starting asset organization...'
     });
 
@@ -88,7 +88,7 @@ export class AssetOrganizer {
         downloaded: 4,
         total: 4,
         percentage: 100,
-        stage: 'organizing',
+        stage: 'processing',
         message: 'Asset organization completed'
       });
 
@@ -125,7 +125,7 @@ export class AssetOrganizer {
       downloaded: 1,
       total: 4,
       percentage: 25,
-      stage: 'organizing',
+      stage: 'processing',
       message: 'Organizing item images...'
     });
 
@@ -148,7 +148,7 @@ export class AssetOrganizer {
       downloaded: 2,
       total: 4,
       percentage: 50,
-      stage: 'organizing',
+      stage: 'processing',
       message: 'Organizing champion images...'
     });
 
@@ -166,7 +166,7 @@ export class AssetOrganizer {
       downloaded: 3,
       total: 4,
       percentage: 75,
-      stage: 'organizing',
+      stage: 'processing',
       message: 'Organizing trait images...'
     });
 
@@ -184,7 +184,7 @@ export class AssetOrganizer {
       downloaded: 4,
       total: 4,
       percentage: 100,
-      stage: 'organizing',
+      stage: 'processing',
       message: 'Organizing augment images...'
     });
 

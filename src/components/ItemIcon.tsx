@@ -4,7 +4,6 @@ import { type TFTItem } from '../types/tft';
 interface ItemIconProps {
   item: TFTItem;
   size?: 'small' | 'medium' | 'large';
-  getImagePath: (itemId: string) => Promise<string | null>;
   onClick?: () => void;
 }
 
@@ -14,18 +13,21 @@ const sizeClasses = {
   large: 'w-16 h-16'
 };
 
-export function ItemIcon({ item, size = 'medium', getImagePath, onClick }: ItemIconProps) {
+export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
   const [imagePath, setImagePath] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
 
   useEffect(() => {
-    getImagePath(item.id).then(path => {
-      setImagePath(path);
+    // Use the image path from public assets
+    if (item.image?.full) {
+      const imageUrl = `/assets/extracted/items/${item.image.full}`;
+      setImagePath(imageUrl);
       setImageError(false);
-    }).catch(() => {
+    } else {
       setImageError(true);
-    });
-  }, [item.id, getImagePath]);
+      setImagePath(null);
+    }
+  }, [item]);
 
   return (
     <div 
@@ -41,8 +43,8 @@ export function ItemIcon({ item, size = 'medium', getImagePath, onClick }: ItemI
           onError={() => setImageError(true)}
         />
       ) : (
-        <div className="w-full h-full bg-gray-300 rounded border-2 border-gray-300 flex items-center justify-center text-xs text-gray-600">
-          {imageError ? '?' : '...'}
+        <div className="w-full h-full bg-gray-700 rounded border-2 border-gray-300 flex items-center justify-center text-xs text-white font-bold">
+          {imageError ? item.name.slice(0, 2).toUpperCase() : '...'}
         </div>
       )}
       
