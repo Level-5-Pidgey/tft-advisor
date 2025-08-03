@@ -1,0 +1,138 @@
+import type { TFTData, TFTItem, TFTChampion, TFTTrait, TFTAugment } from '../types/tft'
+import { 
+  isAssetStatus, 
+  isUpdateResult, 
+  isTFTData, 
+  isHealthResponse, 
+  isImagePathResponse,
+  ValidationError 
+} from '../utils/validation'
+
+const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001'}${import.meta.env.VITE_API_PREFIX || '/api'}`
+const HEALTH_URL = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001'}${import.meta.env.VITE_API_HEALTH_ENDPOINT || '/health'}`
+
+interface AssetStatus {
+  initialized: boolean
+  version: string | null
+  lastUpdated: Date | null
+  itemCount: number
+  championCount: number
+  traitCount: number
+  augmentCount: number
+  cacheSize: string
+  isValid: boolean
+}
+
+interface UpdateResult {
+  success: boolean
+  version?: string
+  fromCache?: boolean
+  error?: string
+}
+
+class ApiService {
+  async getAssetStatus(): Promise<AssetStatus> {
+    const response = await fetch(`${API_BASE_URL}/assets/status`)
+    if (!response.ok) {
+      throw new Error(`Failed to get asset status: ${response.statusText}`)
+    }
+    const data = await response.json()
+    if (!isAssetStatus(data)) {
+      throw new ValidationError('Invalid asset status response', 'AssetStatus', data)
+    }
+    return data
+  }
+
+  async updateAssets(): Promise<UpdateResult> {
+    const response = await fetch(`${API_BASE_URL}/assets/update`, {
+      method: 'POST'
+    })
+    if (!response.ok) {
+      throw new Error(`Failed to update assets: ${response.statusText}`)
+    }
+    const data = await response.json()
+    if (!isUpdateResult(data)) {
+      throw new ValidationError('Invalid update result response', 'UpdateResult', data)
+    }
+    return data
+  }
+
+  async getAssetData(): Promise<TFTData> {
+    const response = await fetch(`${API_BASE_URL}/assets/data`)
+    if (!response.ok) {
+      throw new Error(`Failed to get asset data: ${response.statusText}`)
+    }
+    const data = await response.json()
+    if (!isTFTData(data)) {
+      throw new ValidationError('Invalid TFT data response', 'TFTData', data)
+    }
+    return data
+  }
+
+  async getItems(): Promise<Record<string, TFTItem>> {
+    const data = await this.getAssetData()
+    return data.items
+  }
+
+  async getChampions(): Promise<Record<string, TFTChampion>> {
+    const data = await this.getAssetData()
+    return data.champions
+  }
+
+  async getTraits(): Promise<Record<string, TFTTrait>> {
+    const data = await this.getAssetData()
+    return data.traits
+  }
+
+  async getAugments(): Promise<Record<string, TFTAugment>> {
+    const data = await this.getAssetData()
+    return data.augments
+  }
+
+  async getImagePath(type: 'items' | 'champions' | 'traits' | 'augments', id: string): Promise<string | null> {
+    const response = await fetch(`${API_BASE_URL}/assets/images/${type}/${id}`)
+    if (!response.ok) {
+      if (response.status === 404) {
+        return null
+      }
+      throw new Error(`Failed to get image path: ${response.statusText}`)
+    }
+    const data = await response.json()
+    if (!isImagePathResponse(data)) {
+      throw new ValidationError('Invalid image path response', 'ImagePathResponse', data)
+    }
+    return data.imagePath
+  }
+
+  async checkHealth(): Promise<{ status: string; timestamp: string }> {
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 5000) // 5 second timeout
+    
+    try {
+      const response = await fetch(HEALTH_URL, {
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      })
+      
+      clearTimeout(timeoutId)
+      
+      if (!response.ok) {
+        throw new Error(`Health check failed: ${response.statusText}`)
+      }
+      
+      const data = await response.json()
+      if (!isHealthResponse(data)) {
+        throw new ValidationError('Invalid health response', 'HealthResponse', data)
+      }
+      return data
+    } catch (error) {
+      clearTimeout(timeoutId)
+      throw error
+    }
+  }
+}
+
+export const apiService = new ApiService()
+export type { AssetStatus, UpdateResult }

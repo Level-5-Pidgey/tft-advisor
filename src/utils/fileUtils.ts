@@ -1,0 +1,188 @@
+import * as fs from 'fs-extra';
+import * as path from 'path';
+import { AssetManagerError } from '../types/tft';
+
+export class FileUtils {
+  
+  static async ensureDirectory(dirPath: string): Promise<void> {
+    try {
+      await fs.ensureDir(dirPath);
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to create directory ${dirPath}: ${error instanceof Error ? error.message : String(error)}`,
+        'DIRECTORY_ERROR'
+      );
+    }
+  }
+
+  static async writeJsonFile<T>(filePath: string, data: T): Promise<void> {
+    try {
+      await this.ensureDirectory(path.dirname(filePath));
+      await fs.writeJson(filePath, data, { spaces: 2 });
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to write JSON file ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+        'FILE_WRITE_ERROR'
+      );
+    }
+  }
+
+  static async readJsonFile<T>(filePath: string): Promise<T | null> {
+    try {
+      if (!(await fs.pathExists(filePath))) {
+        return null;
+      }
+      return await fs.readJson(filePath);
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to read JSON file ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+        'FILE_READ_ERROR'
+      );
+    }
+  }
+
+  static async copyFile(src: string, dest: string, options?: { overwrite?: boolean }): Promise<void> {
+    try {
+      await this.ensureDirectory(path.dirname(dest));
+      
+      if (!options?.overwrite && await fs.pathExists(dest)) {
+        return; // Skip if file exists and overwrite is false
+      }
+      
+      await fs.copy(src, dest, { overwrite: options?.overwrite ?? true });
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to copy file from ${src} to ${dest}: ${error instanceof Error ? error.message : String(error)}`,
+        'FILE_COPY_ERROR'
+      );
+    }
+  }
+
+  static async deleteDirectory(dirPath: string): Promise<void> {
+    try {
+      if (await fs.pathExists(dirPath)) {
+        await fs.remove(dirPath);
+      }
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to delete directory ${dirPath}: ${error instanceof Error ? error.message : String(error)}`,
+        'DIRECTORY_DELETE_ERROR'
+      );
+    }
+  }
+
+  static async listFiles(dirPath: string, extension?: string): Promise<string[]> {
+    try {
+      if (!(await fs.pathExists(dirPath))) {
+        return [];
+      }
+
+      const files = await fs.readdir(dirPath);
+      
+      if (extension) {
+        return files.filter(file => path.extname(file).toLowerCase() === extension.toLowerCase());
+      }
+      
+      return files;
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to list files in ${dirPath}: ${error instanceof Error ? error.message : String(error)}`,
+        'DIRECTORY_READ_ERROR'
+      );
+    }
+  }
+
+  static async getFileSize(filePath: string): Promise<number> {
+    try {
+      const stats = await fs.stat(filePath);
+      return stats.size;
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to get file size for ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+        'FILE_STAT_ERROR'
+      );
+    }
+  }
+
+  static async createTemporaryDirectory(prefix: string = 'tft-advisor-'): Promise<string> {
+    try {
+      const tempDir = path.join(process.cwd(), 'temp', `${prefix}${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
+      await this.ensureDirectory(tempDir);
+      return tempDir;
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to create temporary directory: ${error instanceof Error ? error.message : String(error)}`,
+        'TEMP_DIR_ERROR'
+      );
+    }
+  }
+
+  static async writeStreamToFile(stream: ReadableStream<Uint8Array>, filePath: string): Promise<void> {
+    try {
+      await this.ensureDirectory(path.dirname(filePath));
+      
+      const writer = fs.createWriteStream(filePath);
+      const reader = stream.getReader();
+
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          
+          await new Promise<void>((resolve, reject) => {
+            writer.write(Buffer.from(value), (error) => {
+              if (error) reject(error);
+              else resolve();
+            });
+          });
+        }
+
+        await new Promise<void>((resolve, reject) => {
+          writer.end((error) => {
+            if (error) reject(error);
+            else resolve();
+          });
+        });
+      } finally {
+        reader.releaseLock();
+      }
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to write stream to file ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+        'STREAM_WRITE_ERROR'
+      );
+    }
+  }
+
+  static async pathExists(filePath: string): Promise<boolean> {
+    try {
+      return await fs.pathExists(filePath);
+    } catch {
+      return false;
+    }
+  }
+
+  static async getModifiedTime(filePath: string): Promise<Date | null> {
+    try {
+      if (!(await this.pathExists(filePath))) {
+        return null;
+      }
+      const stats = await fs.stat(filePath);
+      return stats.mtime;
+    } catch {
+      return null;
+    }
+  }
+
+  static joinPath(...paths: string[]): string {
+    return path.join(...paths);
+  }
+
+  static getBaseName(filePath: string, ext?: string): string {
+    return path.basename(filePath, ext);
+  }
+
+  static getExtension(filePath: string): string {
+    return path.extname(filePath);
+  }
+}
