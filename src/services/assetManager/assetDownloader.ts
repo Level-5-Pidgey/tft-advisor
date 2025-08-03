@@ -17,44 +17,59 @@ export class AssetDownloader {
   }
 
   async downloadAndExtractAssets(version: string): Promise<string> {
-    const tempDir = await FileUtils.createTemporaryDirectory(`tft-${version}-`);
-    
-    try {
-      // Check if we already have a valid tarball cached
-      const cachedTarball = await this.findCachedTarball(version);
-      let tarballPath: string;
+    // First check if we already have a complete extraction for this version
+    const cachedExtraction = await this.findCachedExtraction(version);
+    if (cachedExtraction) {
+      console.log(`Using cached extraction: ${cachedExtraction}`);
       
-      if (cachedTarball && await FileUtils.pathExists(cachedTarball)) {
-        // Validate cached tarball before using it
-        const isValid = await this.validateTarball(cachedTarball);
-        if (isValid) {
-          console.log(`Using cached tarball: ${cachedTarball}`);
-          tarballPath = cachedTarball;
-        } else {
-          console.log(`Cached tarball is corrupted, removing: ${cachedTarball}`);
-          await FileUtils.deleteDirectory(cachedTarball).catch(console.warn);
-          // Download fresh copy
-          const tarballUrl = `${AssetDownloader.TARBALL_BASE_URL}/dragontail-${version}.tgz`;
-          tarballPath = FileUtils.joinPath(tempDir, `dragontail-${version}.tgz`);
-          await this.downloadTarball(tarballUrl, tarballPath);
-        }
+      // Report progress as if we completed the download/extraction instantly
+      this.reportProgress({
+        downloaded: 0,
+        total: 0,
+        percentage: 100,
+        stage: 'complete',
+        message: `Using cached assets for version ${version}`,
+        startTime: Date.now()
+      });
+      
+      return cachedExtraction;
+    }
+
+    // If no complete extraction, check for cached tarball to avoid redownload
+    const cachedTarball = await this.findCachedTarball(version);
+    let tarballPath: string;
+    let tempDir: string;
+    
+    if (cachedTarball && await FileUtils.pathExists(cachedTarball)) {
+      // Validate cached tarball before using it
+      const isValid = await this.validateTarball(cachedTarball);
+      if (isValid) {
+        console.log(`Using cached tarball: ${cachedTarball}`);
+        tarballPath = cachedTarball;
+        // Use the existing temp directory containing the tarball
+        tempDir = FileUtils.dirname(cachedTarball);
       } else {
-        // Step 1: Download tarball
+        console.log(`Cached tarball is corrupted, removing: ${cachedTarball}`);
+        await FileUtils.deleteFile(cachedTarball).catch(console.warn);
+        // Create new temp directory and download fresh copy
+        tempDir = await FileUtils.createTemporaryDirectory(`tft-${version}-`);
         const tarballUrl = `${AssetDownloader.TARBALL_BASE_URL}/dragontail-${version}.tgz`;
         tarballPath = FileUtils.joinPath(tempDir, `dragontail-${version}.tgz`);
         await this.downloadTarball(tarballUrl, tarballPath);
       }
-
-      // Step 2: Extract tarball (switch to extraction progress handler)
-      const extractedDir = await this.extractTarball(tarballPath, tempDir, version);
-
-      // Return the path to the extracted content
-      return extractedDir;
-    } catch (error) {
-      // Clean up on error
-      await FileUtils.deleteDirectory(tempDir).catch(console.warn);
-      throw error;
+    } else {
+      // No cached tarball - create new temp directory and download
+      tempDir = await FileUtils.createTemporaryDirectory(`tft-${version}-`);
+      const tarballUrl = `${AssetDownloader.TARBALL_BASE_URL}/dragontail-${version}.tgz`;
+      tarballPath = FileUtils.joinPath(tempDir, `dragontail-${version}.tgz`);
+      await this.downloadTarball(tarballUrl, tarballPath);
     }
+
+    // Extract tarball
+    const extractedDir = await this.extractTarball(tarballPath, tempDir, version);
+
+    // Return the path to the extracted content
+    return extractedDir;
   }
 
   // Add method to cleanup temp directory after processing
@@ -454,6 +469,48 @@ export class AssetDownloader {
     }
   }
 
+  private async findCachedExtraction(version: string): Promise<string | null> {
+    try {
+      // Look for existing extraction in temp directories
+      const tempBase = FileUtils.joinPath(process.cwd(), 'temp');
+      if (!(await FileUtils.pathExists(tempBase))) return null;
+      
+      const tempDirs = await FileUtils.listFiles(tempBase);
+      for (const dir of tempDirs) {
+        if (dir.includes(`tft-${version}`)) {
+          const tempDirPath = FileUtils.joinPath(tempBase, dir);
+          const extractedPath = FileUtils.joinPath(tempDirPath, 'extracted');
+          
+          // Check if extraction exists and is valid
+          if (await FileUtils.pathExists(extractedPath)) {
+            const isValid = await this.validateExtractedAssets(extractedPath, version);
+            if (isValid) {
+              // Find the version directory inside extracted
+              const extractedFiles = await FileUtils.listFiles(extractedPath);
+              for (const file of extractedFiles) {
+                const fullPath = FileUtils.joinPath(extractedPath, file);
+                try {
+                  const fs = await import('fs');
+                  const stats = await fs.promises.stat(fullPath);
+                  if (stats.isDirectory()) {
+                    console.log(`Found cached extraction: ${fullPath}`);
+                    return fullPath;
+                  }
+                } catch {
+                  continue;
+                }
+              }
+            }
+          }
+        }
+      }
+      return null;
+    } catch (error) {
+      console.warn('Error finding cached extraction:', error);
+      return null;
+    }
+  }
+
   private async findCachedTarball(version: string): Promise<string | null> {
     try {
       // Look for existing tarball in temp directories
@@ -465,6 +522,7 @@ export class AssetDownloader {
         if (dir.includes(`tft-${version}`)) {
           const tarballPath = FileUtils.joinPath(tempBase, dir, `dragontail-${version}.tgz`);
           if (await FileUtils.pathExists(tarballPath)) {
+            console.log(`Found cached tarball: ${tarballPath}`);
             return tarballPath;
           }
         }

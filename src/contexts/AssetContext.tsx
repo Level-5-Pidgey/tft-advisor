@@ -128,18 +128,45 @@ export function AssetProvider({ children }: AssetProviderProps) {
                 setProgress({
                     downloaded: 0,
                     total: 0,
-                    percentage: 50,
-                    stage: 'downloading',
-                    message: 'Updating assets...'
+                    percentage: 5,
+                    stage: 'connecting',
+                    message: 'Starting asset update...'
                 });
 
-                console.log('🔄 Calling updateAssets...');
-                const updateResult = await apiService.updateAssets();
-                console.log('🔄 Update result:', updateResult);
+                console.log('🔄 Starting streaming asset update...');
                 
-                if (!updateResult.success) {
-                    throw new Error(updateResult.error || 'Failed to update assets');
-                }
+                // Use streaming API for real-time progress
+                await new Promise<void>((resolve, reject) => {
+                    const cleanupStream = apiService.streamAssetUpdate(
+                        (progress) => {
+                            // Check if operation was cancelled
+                            if (controller.signal.aborted) {
+                                return;
+                            }
+                            
+                            console.log('📊 Progress update:', progress);
+                            setProgress(progress);
+                        },
+                        (result) => {
+                            console.log('✅ Update completed:', result);
+                            if (result.success) {
+                                resolve();
+                            } else {
+                                reject(new Error(result.error || 'Update failed'));
+                            }
+                        },
+                        (error) => {
+                            console.error('❌ Update error:', error);
+                            reject(error);
+                        }
+                    );
+                    
+                    // Store cleanup function for cancellation
+                    controller.signal.addEventListener('abort', () => {
+                        cleanupStream();
+                        reject(new Error('Update cancelled'));
+                    });
+                });
             }
 
             setProgress({

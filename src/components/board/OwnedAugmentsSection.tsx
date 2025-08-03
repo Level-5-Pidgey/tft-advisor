@@ -51,7 +51,7 @@ export const OwnedAugmentsSection = memo(({
                   <div className="w-8 h-8 bg-gray-600 rounded border flex items-center justify-center overflow-hidden">
                     {augment.image?.full ? (
                       <img
-                        src={`/assets/extracted/augments/${augment.image.full}`}
+                        src={`/assets/augments/${augment.image.full}`}
                         alt={augment.name}
                         className="w-full h-full object-cover"
                         onError={(e) => {

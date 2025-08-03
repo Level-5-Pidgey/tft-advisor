@@ -12,7 +12,7 @@ export function getChampionImageUrl(championKey: string, tftData: TFTData): stri
 
   // Use public assets path
   const imageName = champion.image.full;
-  return `/assets/extracted/champions/${imageName}`;
+  return `/assets/champions/${imageName}`;
 }
 
 /**
@@ -26,7 +26,7 @@ export function getItemImageUrl(itemKey: string, tftData: TFTData): string | nul
 
   // Use public assets path
   const imageName = item.image.full;
-  return `/assets/extracted/items/${imageName}`;
+  return `/assets/items/${imageName}`;
 }
 
 /**
@@ -40,7 +40,7 @@ export function getAugmentImageUrl(augmentKey: string, tftData: TFTData): string
 
   // Use public assets path
   const imageName = augment.image.full;
-  return `/assets/extracted/augments/${imageName}`;
+  return `/assets/augments/${imageName}`;
 }
 
 /**

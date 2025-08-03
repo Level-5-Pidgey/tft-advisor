@@ -194,8 +194,8 @@ export class AssetParser {
           depth: item.depth || 0,
           from: item.from || [],
           into: item.into || [],
-          isComponent: (item.depth || 0) <= 1 && !(item.into && item.into.length > 0),
-          isCompleted: (item.depth || 0) > 1 || Boolean(item.from && item.from.length > 0)
+          isComponent: this.isComponentItem(item.name),
+          isCompleted: this.isCompletedItem(item.name, item)
         };
       }
 
@@ -411,6 +411,46 @@ export class AssetParser {
     if (this.onProgress) {
       this.onProgress(progress);
     }
+  }
+
+  private isComponentItem(itemName: string): boolean {
+    // TFT basic components (the 9 core component items)
+    const basicComponents = [
+      'B.F. Sword',
+      'Recurve Bow', 
+      'Needlessly Large Rod',
+      'Tear of the Goddess',
+      'Giant\'s Belt',
+      'Chain Vest',
+      'Negatron Cloak',
+      'Sparring Gloves',
+      'Spatula'
+    ];
+    
+    return basicComponents.includes(itemName);
+  }
+
+  private isCompletedItem(itemName: string, item: RiotTFTItem): boolean {
+    // Radiant items are completed items with enhanced stats
+    if (itemName.startsWith('Radiant ')) {
+      return true;
+    }
+    
+    // Components are not completed items
+    if (this.isComponentItem(itemName)) {
+      return false;
+    }
+    
+    // Consumable/support items are typically not "completed" in the traditional sense
+    if (itemName.includes('Duplicator') || itemName.includes('Remover') || 
+        itemName.includes('Neeko') || itemName.includes('Training') ||
+        itemName.includes('Armory') || itemName.includes('Reforger')) {
+      return false;
+    }
+    
+    // Everything else that's not a component is likely a completed item
+    // This includes items built from 2 components like Bloodthirster, Infinity Edge, etc.
+    return true;
   }
 
   async validateParsedData(data: TFTData): Promise<boolean> {

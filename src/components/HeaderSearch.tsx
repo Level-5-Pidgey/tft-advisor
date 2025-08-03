@@ -217,13 +217,13 @@ function SearchResultItem({
     if (result.data && 'image' in result.data && result.data.image?.full) {
       switch (result.type) {
         case 'champion':
-          imageUrl = `/assets/extracted/champions/${result.data.image.full}`;
+          imageUrl = `/assets/champions/${result.data.image.full}`;
           break;
         case 'item':
-          imageUrl = `/assets/extracted/items/${result.data.image.full}`;
+          imageUrl = `/assets/items/${result.data.image.full}`;
           break;
         case 'augment':
-          imageUrl = `/assets/extracted/augments/${result.data.image.full}`;
+          imageUrl = `/assets/augments/${result.data.image.full}`;
           break;
       }
     }
@@ -247,12 +247,18 @@ function SearchResultItem({
       {/* Item Image */}
       <div className="w-8 h-8 flex-shrink-0">
         {imagePath && !imageError ? (
-          <img
-            src={imagePath}
-            alt={result.name}
-            className="w-full h-full object-cover rounded border"
-            onError={() => setImageError(true)}
-          />
+          <div className="w-full h-full rounded border overflow-hidden relative">
+            <img
+              src={imagePath}
+              alt={result.name}
+              className="absolute inset-0 w-full h-full object-cover"
+              style={{
+                transformOrigin: 'right 33%',
+                transform: 'scale(2.5)',
+              }}
+              onError={() => setImageError(true)}
+            />
+          </div>
         ) : (
           <div className="w-full h-full bg-gray-600 rounded border flex items-center justify-center text-xs text-gray-400">
             {styles.icon}

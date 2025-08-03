@@ -13,8 +13,8 @@ build/
 .env.production.local
 
 # Asset cache (downloaded from Riot Data Dragon)
+public/assets/
 src/assets/extracted/
-assets/
 temp/
 
 # Logs

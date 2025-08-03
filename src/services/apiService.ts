@@ -57,6 +57,53 @@ class ApiService {
     return data
   }
 
+  streamAssetUpdate(onProgress: (progress: any) => void, onComplete: (result: UpdateResult) => void, onError: (error: Error) => void): () => void {
+    const eventSource = new EventSource(`${API_BASE_URL}/assets/update/stream`)
+    
+    eventSource.onopen = () => {
+      console.log('SSE connection opened')
+    }
+    
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data)
+        
+        switch (data.type) {
+          case 'connected':
+            console.log('Connected to update stream:', data.message)
+            break
+          case 'progress':
+            onProgress(data.data)
+            break
+          case 'complete':
+            onComplete(data.data)
+            eventSource.close()
+            break
+          case 'error':
+            onError(new Error(data.data.error || 'Update failed'))
+            eventSource.close()
+            break
+          default:
+            console.warn('Unknown SSE message type:', data.type)
+        }
+      } catch (err) {
+        console.error('Failed to parse SSE message:', err)
+        onError(new Error('Failed to parse server message'))
+      }
+    }
+    
+    eventSource.onerror = (event) => {
+      console.error('SSE connection error:', event)
+      onError(new Error('Connection to server lost'))
+      eventSource.close()
+    }
+    
+    // Return cleanup function
+    return () => {
+      eventSource.close()
+    }
+  }
+
   async getAssetData(): Promise<TFTData> {
     const response = await fetch(`${API_BASE_URL}/assets/data`)
     if (!response.ok) {

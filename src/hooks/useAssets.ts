@@ -38,7 +38,7 @@ export function useAssets(): UseAssetsReturn {
     });
 
     const assetManager = getAssetManager({
-        cacheDirectory: './src/assets/extracted',
+        cacheDirectory: './public/assets',
         enableProgressTracking: true
     }, (progress) => {
         setProgress(progress);

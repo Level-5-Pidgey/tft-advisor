@@ -20,7 +20,7 @@ export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
   useEffect(() => {
     // Use the image path from public assets
     if (item.image?.full) {
-      const imageUrl = `/assets/extracted/items/${item.image.full}`;
+      const imageUrl = `/assets/items/${item.image.full}`;
       setImagePath(imageUrl);
       setImageError(false);
     } else {

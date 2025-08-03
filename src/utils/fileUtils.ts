@@ -74,6 +74,22 @@ export class FileUtils {
     }
   }
 
+  static async deleteFile(filePath: string): Promise<void> {
+    try {
+      if (await fs.pathExists(filePath)) {
+        await fs.remove(filePath);
+        console.log(`Successfully deleted file: ${filePath}`);
+      } else {
+        console.log(`File does not exist, skipping deletion: ${filePath}`);
+      }
+    } catch (error) {
+      throw new AssetManagerError(
+        `Failed to delete file ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+        'FILE_DELETE_ERROR'
+      );
+    }
+  }
+
   static async listFiles(dirPath: string, extension?: string): Promise<string[]> {
     try {
       if (!(await fs.pathExists(dirPath))) {
@@ -215,5 +231,9 @@ export class FileUtils {
 
   static getExtension(filePath: string): string {
     return path.extname(filePath);
+  }
+
+  static dirname(filePath: string): string {
+    return path.dirname(filePath);
   }
 }

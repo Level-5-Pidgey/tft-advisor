@@ -14,7 +14,7 @@ const app = new Hono()
 
 // Enable CORS for frontend
 app.use('*', cors({
-  origin: 'http://localhost:5174', // Vite dev server
+  origin: 'http://localhost:5173', // Vite dev server
   credentials: true,
 }))
 
@@ -49,7 +49,7 @@ app.get('/api/assets/status', async (c) => {
   }
 })
 
-// Update assets endpoint
+// Update assets endpoint with progress streaming
 app.post('/api/assets/update', async (c) => {
   try {
     const result = await assetManager.updateAssets(true)
@@ -72,6 +72,71 @@ app.post('/api/assets/update', async (c) => {
       error: error instanceof Error ? error.message : 'Unknown error'
     }, 500)
   }
+})
+
+// SSE endpoint for streaming update progress
+app.get('/api/assets/update/stream', async (c) => {
+  const encoder = new TextEncoder()
+  
+  // Create a readable stream for SSE
+  const stream = new ReadableStream({
+    start(controller) {
+      const sendEvent = (data: any) => {
+        const message = `data: ${JSON.stringify(data)}\n\n`
+        controller.enqueue(encoder.encode(message))
+      }
+
+      // Send initial connection event
+      sendEvent({ type: 'connected', message: 'Connected to update stream' })
+
+      // Start the update process with progress callback
+      assetManager.updateAssets(true, (progress) => {
+        sendEvent({ type: 'progress', data: progress })
+      }).then((result) => {
+        if (result.success) {
+          sendEvent({ 
+            type: 'complete', 
+            data: { 
+              success: true, 
+              version: result.version, 
+              fromCache: result.fromCache 
+            } 
+          })
+        } else {
+          sendEvent({ 
+            type: 'error', 
+            data: { 
+              success: false, 
+              error: result.error?.message || 'Update failed' 
+            } 
+          })
+        }
+        controller.close()
+      }).catch((error) => {
+        sendEvent({ 
+          type: 'error', 
+          data: { 
+            success: false, 
+            error: error instanceof Error ? error.message : 'Unknown error' 
+          } 
+        })
+        controller.close()
+      })
+    },
+    cancel() {
+      console.log('SSE stream cancelled by client')
+    }
+  })
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'Access-Control-Allow-Origin': 'http://localhost:5173',
+      'Access-Control-Allow-Credentials': 'true'
+    }
+  })
 })
 
 // Get all TFT data

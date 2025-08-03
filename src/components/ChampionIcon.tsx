@@ -39,7 +39,7 @@ export function ChampionIcon({
   useEffect(() => {
     // Use the image path from public assets
     if (champion.image?.full) {
-      const imageUrl = `/assets/extracted/champions/${champion.image.full}`;
+      const imageUrl = `/assets/champions/${champion.image.full}`;
       setImagePath(imageUrl);
       setImageError(false);
     } else {
@@ -57,12 +57,18 @@ export function ChampionIcon({
       title={`${champion.name} (${champion.cost} cost): ${champion.ability.name}`}
     >
       {imagePath && !imageError ? (
-        <img
-          src={imagePath}
-          alt={champion.name}
-          className={`w-full h-full object-cover rounded border-2 ${costColor} group-hover:border-opacity-100 border-opacity-70 transition-all`}
-          onError={() => setImageError(true)}
-        />
+        <div className={`w-full h-full rounded border-2 ${costColor} group-hover:border-opacity-100 border-opacity-70 transition-all overflow-hidden relative`}>
+          <img
+            src={imagePath}
+            alt={champion.name}
+            className="absolute inset-0 w-full h-full object-cover"
+            style={{
+              transformOrigin: 'right 33%',
+              transform: 'scale(2.5)',
+            }}
+            onError={() => setImageError(true)}
+          />
+        </div>
       ) : (
         <div className={`w-full h-full bg-gray-700 rounded border-2 ${costColor} flex items-center justify-center text-xs font-bold text-white`}>
           {imageError ? champion.name.slice(0, 3).toUpperCase() : '...'}

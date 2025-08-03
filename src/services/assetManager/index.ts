@@ -38,7 +38,7 @@ export class AssetManager {
     private onProgress?: (progress: DownloadProgress) => void
   ) {
     this.config = {
-      cacheDirectory: FileUtils.joinPath(process.cwd(), 'src', 'assets', 'extracted'),
+      cacheDirectory: FileUtils.joinPath(process.cwd(), 'public', 'assets'),
       versionsUrl: 'https://ddragon.leagueoflegends.com/api/versions.json',
       tarballBaseUrl: 'https://ddragon.leagueoflegends.com/cdn',
       retryAttempts: 3,
@@ -71,17 +71,44 @@ export class AssetManager {
       const existingCache = await this.organizer.loadCachedAssets();
       
       if (existingCache && await this.organizer.validateCache(existingCache)) {
-        this.cache = existingCache;
-        console.info(`Loaded cached assets for version ${existingCache.version}`);
+        console.info(`Found cached assets for version ${existingCache.version}`);
         
-        // Check for updates in background (don't block initialization)
-        this.checkForUpdatesBackground();
-        
-        return {
-          success: true,
-          version: existingCache.version,
-          fromCache: true
-        };
+        // Check if cached version is current
+        try {
+          const currentVersion = await this.versionChecker.getCurrentVersion();
+          
+          if (existingCache.version === currentVersion) {
+            // Cache is current, use it
+            this.cache = existingCache;
+            console.info(`Cache is up-to-date (version ${currentVersion}), using cached assets`);
+            
+            // Update version info to mark as latest
+            await this.versionChecker.saveCachedVersion(currentVersion, true);
+            
+            return {
+              success: true,
+              version: existingCache.version,
+              fromCache: true
+            };
+          } else {
+            console.info(`Cache version ${existingCache.version} is outdated, current version is ${currentVersion}`);
+            // Fall through to download new assets
+          }
+        } catch (error) {
+          console.warn('Failed to check current version, using cached assets as fallback:', error);
+          // Use cached assets as fallback if we can't check current version
+          this.cache = existingCache;
+          
+          // Check for updates in background (don't block initialization)
+          this.checkForUpdatesBackground();
+          
+          return {
+            success: true,
+            version: existingCache.version,
+            fromCache: true,
+            error: error instanceof Error ? error : undefined
+          };
+        }
       }
 
       // No valid cache, need to download
@@ -111,58 +138,66 @@ export class AssetManager {
     }
   }
 
-  async updateAssets(forceUpdate: boolean = false): Promise<AssetUpdateResult> {
+  async updateAssets(forceUpdate: boolean = false, progressCallback?: (progress: DownloadProgress) => void): Promise<AssetUpdateResult> {
     let tempDir: string | null = null;
 
     try {
-      // Check if update is needed and valid cache exists
+      // Get current version first to avoid duplicate API calls
+      const currentVersion = await this.versionChecker.getCurrentVersion();
+      console.log(`Current version from Riot API: ${currentVersion}`);
+      
+      // Check if update is needed
       if (!forceUpdate) {
+        // Check if we have cached assets for this exact version
         const existingCache = await this.organizer.loadCachedAssets();
         
-        // First check if we have a valid cache
         if (existingCache && await this.organizer.validateCache(existingCache)) {
           console.log(`Found valid cached assets for version ${existingCache.version}`);
           
-          // Only check for updates if we have valid cache
-          const updateCheck = await this.versionChecker.checkForUpdates();
-          console.log(`Update check result: hasUpdate=${updateCheck.hasUpdate}, current=${updateCheck.currentVersion}, cached=${updateCheck.cachedVersion}`);
-          
-          if (!updateCheck.hasUpdate) {
-            console.log(`Cache is up-to-date, using existing cache for version ${existingCache.version}`);
+          // Compare versions - if they match, we're up to date
+          if (existingCache.version === currentVersion) {
+            console.log(`Cache is up-to-date (version ${currentVersion}), using existing cache`);
             this.cache = existingCache;
+            
+            // Update version info to mark as latest
+            await this.versionChecker.saveCachedVersion(currentVersion, true);
+            
             return {
               success: true,
               version: existingCache.version,
               fromCache: true
             };
           } else {
-            console.log(`Update available: ${updateCheck.cachedVersion} -> ${updateCheck.currentVersion}, proceeding with download`);
+            console.log(`Update available: ${existingCache.version} -> ${currentVersion}, proceeding with download`);
           }
         } else {
           console.log('No valid cache found, proceeding with download');
         }
       }
 
-      // Get current version
-      const currentVersion = await this.versionChecker.getCurrentVersion();
       console.info(`Updating assets to version ${currentVersion}`);
 
-      // Set up extraction progress handler
-      this.downloader.setExtractionProgressHandler(this.createStageProgressHandler('extracting'));
+      // Set up extraction progress handler with callback
+      this.downloader.setExtractionProgressHandler(this.createStageProgressHandler('extracting', progressCallback));
+      
+      // Create downloader with progress callback for this update
+      const downloaderWithCallback = new AssetDownloader(this.createStageProgressHandler('downloading', progressCallback));
+      downloaderWithCallback.setExtractionProgressHandler(this.createStageProgressHandler('extracting', progressCallback));
       
       // Download and extract assets (handled by stage progress handlers)
-      tempDir = await this.downloader.downloadAndExtractAssets(currentVersion);
+      tempDir = await downloaderWithCallback.downloadAndExtractAssets(currentVersion);
 
       // Validate extracted assets
-      if (!(await this.downloader.validateExtractedAssets(tempDir, currentVersion))) {
+      if (!(await downloaderWithCallback.validateExtractedAssets(tempDir, currentVersion))) {
         throw new AssetManagerError('Downloaded assets failed validation', 'VALIDATION_ERROR');
       }
 
       // Parse assets (progress handled by parser's stage progress handler)
-      const parsedData = await this.parser.parseAssets(tempDir, currentVersion);
+      const parserWithCallback = new AssetParser(this.createStageProgressHandler('processing', progressCallback));
+      const parsedData = await parserWithCallback.parseAssets(tempDir, currentVersion);
 
       // Validate parsed data
-      if (!(await this.parser.validateParsedData(parsedData))) {
+      if (!(await parserWithCallback.validateParsedData(parsedData))) {
         throw new AssetManagerError('Parsed data failed validation', 'VALIDATION_ERROR');
       }
 
@@ -170,10 +205,11 @@ export class AssetManager {
       await this.organizer.cleanupOldAssets();
 
       // Organize and cache assets (progress handled by organizer's stage progress handler)
-      const cache = await this.organizer.organizeAssets(parsedData, tempDir);
+      const organizerWithCallback = new AssetOrganizer(this.config.cacheDirectory, this.createStageProgressHandler('processing', progressCallback));
+      const cache = await organizerWithCallback.organizeAssets(parsedData, tempDir);
 
       // Validate final cache
-      if (!(await this.organizer.validateCache(cache))) {
+      if (!(await organizerWithCallback.validateCache(cache))) {
         throw new AssetManagerError('Final cache failed validation', 'VALIDATION_ERROR');
       }
 
@@ -189,7 +225,7 @@ export class AssetManager {
         percentage: 100,
         stage: 'complete',
         message: `Assets updated successfully to version ${currentVersion}`
-      });
+      }, progressCallback);
 
       const result: AssetUpdateResult = {
         success: true,
@@ -355,7 +391,7 @@ export class AssetManager {
     }
   }
 
-  private createStageProgressHandler(stage: DownloadProgress['stage']) {
+  private createStageProgressHandler(stage: DownloadProgress['stage'], callback?: (progress: DownloadProgress) => void) {
     return (progress: DownloadProgress) => {
       // Map stage progress to overall progress
       const allocation = this.stageAllocations[stage];
@@ -366,13 +402,18 @@ export class AssetManager {
         ...progress,
         stage,
         percentage: Math.round(overallPercentage)
-      });
+      }, callback);
     };
   }
   
-  private reportProgress(progress: DownloadProgress): void {
-    if (this.config.enableProgressTracking && this.onProgress) {
-      this.onProgress(progress);
+  private reportProgress(progress: DownloadProgress, callback?: (progress: DownloadProgress) => void): void {
+    if (this.config.enableProgressTracking) {
+      // Use provided callback first, then fallback to instance callback
+      if (callback) {
+        callback(progress);
+      } else if (this.onProgress) {
+        this.onProgress(progress);
+      }
     }
   }
 
