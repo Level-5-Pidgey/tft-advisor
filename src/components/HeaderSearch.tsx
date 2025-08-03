@@ -30,6 +30,21 @@ export function HeaderSearch({
     setSelectedIndex(-1);
   }, [searchTerm, hasResults, isSearching]);
 
+  // Global keyboard shortcut handler
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      // CTRL+K to focus search
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+
+    document.addEventListener('keydown', handleGlobalKeyDown);
+    return () => document.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
   // Handle keyboard navigation
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (!isDropdownOpen) return;
@@ -247,18 +262,12 @@ function SearchResultItem({
       {/* Item Image */}
       <div className="w-8 h-8 flex-shrink-0">
         {imagePath && !imageError ? (
-          <div className="w-full h-full rounded border overflow-hidden relative">
-            <img
-              src={imagePath}
-              alt={result.name}
-              className="absolute inset-0 w-full h-full object-cover"
-              style={{
-                transformOrigin: 'right 33%',
-                transform: 'scale(2.5)',
-              }}
-              onError={() => setImageError(true)}
-            />
-          </div>
+          <img
+            src={imagePath}
+            alt={result.name}
+            className="w-full h-full object-cover rounded border"
+            onError={() => setImageError(true)}
+          />
         ) : (
           <div className="w-full h-full bg-gray-600 rounded border flex items-center justify-center text-xs text-gray-400">
             {styles.icon}

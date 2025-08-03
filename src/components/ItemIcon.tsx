@@ -3,11 +3,12 @@ import { type TFTItem } from '../types/tft';
 
 interface ItemIconProps {
   item: TFTItem;
-  size?: 'small' | 'medium' | 'large';
+  size?: 'tiny' | 'small' | 'medium' | 'large';
   onClick?: () => void;
 }
 
 const sizeClasses = {
+  tiny: 'w-6 h-6',
   small: 'w-8 h-8',
   medium: 'w-12 h-12',
   large: 'w-16 h-16'
@@ -49,8 +50,8 @@ export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
       )}
       
       {/* Item tier indicator */}
-      {item.depth && item.depth > 1 && (
-        <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full border border-white text-xs flex items-center justify-center">
+      {item.depth > 1 && (
+        <div className="absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full border border-white text-xs flex items-center justify-center font-bold">
           {item.depth}
         </div>
       )}

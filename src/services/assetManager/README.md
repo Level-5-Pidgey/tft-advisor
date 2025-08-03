@@ -30,7 +30,7 @@ import { getAssetManager } from './services/assetManager';
 
 // Initialize with progress tracking
 const assetManager = getAssetManager({
-  cacheDirectory: './src/assets',
+  cacheDirectory: './public/assets',
   enableProgressTracking: true
 }, (progress) => {
   console.log(`${progress.stage}: ${progress.percentage}% - ${progress.message}`);

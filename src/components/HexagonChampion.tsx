@@ -12,23 +12,44 @@ interface HexagonChampionProps {
 }
 
 const sizeClasses = {
-  small: { container: 'w-16 h-16', name: 'text-xs', traits: 'w-4 h-4' },
-  medium: { container: 'w-20 h-20', name: 'text-sm', traits: 'w-5 h-5' },
-  large: { container: 'w-24 h-24', name: 'text-base', traits: 'w-6 h-6' }
+  small: { 
+    container: 'w-14 h-16', 
+    hexagon: 'w-14 h-14',
+    name: 'text-xs', 
+    stars: 'text-xs',
+    traits: 'w-3 h-3',
+    cost: 'text-xs w-3 h-3'
+  },
+  medium: { 
+    container: 'w-18 h-20', 
+    hexagon: 'w-18 h-18',
+    name: 'text-sm', 
+    stars: 'text-sm',
+    traits: 'w-4 h-4',
+    cost: 'text-sm w-4 h-4'
+  },
+  large: { 
+    container: 'w-22 h-24', 
+    hexagon: 'w-22 h-22',
+    name: 'text-base', 
+    stars: 'text-base',
+    traits: 'w-5 h-5',
+    cost: 'text-base w-5 h-5'
+  }
 };
 
 const costColors = {
-  1: 'border-gray-400',
-  2: 'border-green-400',
-  3: 'border-blue-400',
-  4: 'border-purple-400',
-  5: 'border-yellow-400'
+  1: { border: 'border-gray-400', bg: 'bg-gray-400' },
+  2: { border: 'border-green-400', bg: 'bg-green-400' },
+  3: { border: 'border-blue-400', bg: 'bg-blue-400' },
+  4: { border: 'border-purple-400', bg: 'bg-purple-400' },
+  5: { border: 'border-yellow-400', bg: 'bg-yellow-400' }
 };
 
 const starColors = {
-  1: 'text-gray-400',
-  2: 'text-yellow-400',
-  3: 'text-yellow-500',
+  1: 'text-yellow-700',
+  2: 'text-gray-400',
+  3: 'text-yellow-400',
   4: 'text-teal-400'
 };
 
@@ -54,81 +75,99 @@ export function HexagonChampion({
     }
   }, [champion]);
 
-  const costColor = costColors[champion.cost as keyof typeof costColors] || 'border-gray-400';
+  const costColor = costColors[champion.cost as keyof typeof costColors] || { border: 'border-gray-400', bg: 'bg-gray-400' };
   const starColor = starColors[starLevel as keyof typeof starColors] || 'text-gray-400';
   const sizeConfig = sizeClasses[size];
 
-  // Create hexagon clip path
-  const hexagonClip = 'polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)';
+  // Create rotated equilateral hexagon clip path (rotated 90 degrees)
+  const hexagonClip = 'polygon(50% 0%, 93.3% 25%, 93.3% 75%, 50% 100%, 6.7% 75%, 6.7% 25%)';
 
   return (
     <div 
-      className={`${sizeConfig.container} relative cursor-pointer group flex flex-col items-center`}
+      className={`${sizeConfig.container} relative cursor-pointer group`}
       onClick={onClick}
       onContextMenu={onContextMenu}
       title={`${champion.name} (${champion.cost} cost): ${champion.ability.name}`}
     >
-      {/* Hexagon container */}
+      {/* Hexagon with colored border */}
       <div 
-        className={`${sizeConfig.container} relative border-2 ${costColor} group-hover:border-opacity-100 border-opacity-70 transition-all`}
-        style={{ clipPath: hexagonClip }}
+        className={`${sizeConfig.hexagon} relative`}
+        style={{
+          filter: 'drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3))'
+        }}
       >
-        {imagePath && !imageError ? (
-          <div className="w-full h-full relative overflow-hidden">
+        {/* Colored border layer */}
+        <div 
+          className={`absolute inset-0 ${costColor.bg} group-hover:scale-105 transition-transform`}
+          style={{ clipPath: hexagonClip }}
+        />
+        
+        {/* Inner hexagon with image */}
+        <div 
+          className="absolute inset-1 bg-gray-800 overflow-hidden"
+          style={{ clipPath: hexagonClip }}
+        >
+          {imagePath && !imageError ? (
             <img
               src={imagePath}
               alt={champion.name}
               className="absolute inset-0 w-full h-full object-cover"
               style={{
-                transformOrigin: 'right 33%',
-                transform: 'scale(2.5)',
-                clipPath: hexagonClip
+                transformOrigin: 'right 15%',
+                transform: 'scale(2.2)',
               }}
               onError={() => setImageError(true)}
             />
-          </div>
-        ) : (
-          <div 
-            className="w-full h-full bg-gray-700 flex items-center justify-center text-xs font-bold text-white"
-            style={{ clipPath: hexagonClip }}
-          >
-            {imageError ? champion.name.slice(0, 3).toUpperCase() : '...'}
-          </div>
-        )}
+          ) : (
+            <div className="w-full h-full bg-gray-700 flex items-center justify-center text-xs font-bold text-white">
+              {imageError ? champion.name.slice(0, 3).toUpperCase() : '...'}
+            </div>
+          )}
+        </div>
         
-        {/* Cost indicator */}
-        <div className="absolute -top-1 -left-1 w-4 h-4 bg-gray-800 text-white rounded-full text-xs flex items-center justify-center font-bold z-10">
-          {champion.cost}
+        {/* Text overlays on the hexagon */}
+        {/* Champion name and cost */}
+        <div 
+          className={`absolute bottom-3 left-0 right-0 text-center ${sizeConfig.name} font-bold text-white flex items-center justify-center gap-1`}
+          style={{
+            textShadow: '2px 2px 4px rgba(0, 0, 0, 0.9), 0 2px 4px rgba(0, 0, 0, 0.7)'
+          }}
+        >
+          <div className={`${sizeConfig.cost} bg-black bg-opacity-70 text-white rounded-full flex items-center justify-center font-bold border border-gray-500`}>
+            {champion.cost}
+          </div>
+          <span className="truncate">{champion.name}</span>
+        </div>
+        
+        {/* Star level overlay - below name */}
+        <div 
+          className={`absolute bottom-0 left-0 right-0 text-center ${sizeConfig.stars} ${starColor} font-bold`}
+          style={{
+            textShadow: '2px 2px 4px rgba(0, 0, 0, 0.7), 0 3px 1px rgba(0, 0, 0, 0.9)'
+          }}
+        >
+          {'★'.repeat(starLevel)}
         </div>
       </div>
       
-      {/* Champion name */}
-      <div className={`${sizeConfig.name} text-white text-center mt-1 truncate max-w-full font-medium`}>
-        {champion.name}
-      </div>
-      
-      {/* Star level */}
-      <div className={`text-xs text-center ${starColor}`}>
-        {'★'.repeat(starLevel)}
-      </div>
-      
-      {/* Traits */}
+      {/* Traits - positioned at bottom */}
       {traits && champion.traits.length > 0 && (
-        <div className="flex gap-1 mt-1 flex-wrap justify-center max-w-full">
-          {champion.traits.slice(0, 4).map(traitId => {
+        <div className="absolute -bottom-1 left-1/2 transform -translate-x-1/2 flex gap-0.5">
+          {champion.traits.slice(0, 3).map(traitId => {
             const trait = traits[traitId];
             if (!trait) return null;
             
             return (
               <div
                 key={traitId}
-                className={`${sizeConfig.traits} flex-shrink-0`}
+                className={`${sizeConfig.traits} flex-shrink-0 bg-gray-900 rounded border border-gray-600`}
                 title={trait.name}
+                style={{ boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)' }}
               >
                 <img
                   src={`/assets/traits/${trait.image.full}`}
                   alt={trait.name}
-                  className="w-full h-full object-cover rounded-sm"
+                  className="w-full h-full object-cover rounded"
                   onError={(e) => {
                     e.currentTarget.style.display = 'none';
                   }}

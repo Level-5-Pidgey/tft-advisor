@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { type TFTData} from '../../types/tft';
 import { useBoardState } from '../../stores/boardState';
-import { ChampionIcon } from '../ChampionIcon';
+import { HexagonChampion } from '../HexagonChampion';
 
 const starColors = {
   1: 'text-gray-400',
@@ -39,6 +39,75 @@ export const OwnedChampionsSection = memo(({
       });
   }, [ownedChampions, data.champions]);
 
+  // Calculate trait counts and determine trait tiers
+  const traitsSummary = useMemo(() => {
+    const traitCounts: Record<string, number> = {};
+    
+    // Count all traits from owned champions
+    ownedChampionsList.forEach(({ champion }) => {
+      champion.traits.forEach(traitId => {
+        traitCounts[traitId] = (traitCounts[traitId] || 0) + 1;
+      });
+    });
+    
+    // Create summary with trait data and tier information
+    return Object.entries(traitCounts)
+      .map(([traitId, count]) => {
+        const trait = data.traits[traitId];
+        if (!trait) return null;
+        
+        // Determine trait tier based on count and trait sets
+        let tier = 0;
+        let tierColor = 'text-gray-400';
+        
+        for (const set of trait.sets) {
+          if (count >= set.min && (!set.max || count <= set.max)) {
+            tier = set.style;
+            break;
+          }
+        }
+        
+        // Color based on tier
+        switch (tier) {
+          case 1:
+            tierColor = 'text-yellow-600'; // Bronze
+            break;
+          case 2:
+            tierColor = 'text-gray-300'; // Silver
+            break;
+          case 3:
+            tierColor = 'text-yellow-400'; // Gold
+            break;
+          case 4:
+            tierColor = 'text-purple-400'; // Prismatic
+            break;
+          default:
+            tierColor = 'text-gray-500'; // No tier
+        }
+        
+        return {
+          trait,
+          count,
+          tier,
+          tierColor,
+          active: tier > 0
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => {
+        // Sort by active traits first, then by tier, then by count
+        if (a!.active !== b!.active) return b!.active ? 1 : -1;
+        if (a!.tier !== b!.tier) return b!.tier - a!.tier;
+        return b!.count - a!.count;
+      }) as Array<{
+        trait: any;
+        count: number;
+        tier: number;
+        tierColor: string;
+        active: boolean;
+      }>;
+  }, [ownedChampionsList, data.traits]);
+
   const totalChampions = getChampionCount();
   const totalStars = Object.values(ownedChampions).reduce((sum, stars) => sum + stars, 0);
 
@@ -59,30 +128,54 @@ export const OwnedChampionsSection = memo(({
         <span className="text-sm text-white">Champions ({totalChampions})</span>
       </div>
 
-      {/* Simple grid of champions */}
-      <div className="grid grid-cols-4 gap-2">
+      {/* Traits Summary */}
+      {traitsSummary.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
+            <span className="text-sm text-white">Active Traits</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {traitsSummary.map(({ trait, count, tier, tierColor, active }) => (
+              <div
+                key={trait.id}
+                className={`flex items-center gap-2 px-2 py-1 rounded ${
+                  active ? 'bg-gray-700 border border-gray-600' : 'bg-gray-800 border border-gray-700'
+                } transition-colors`}
+                title={`${trait.name}: ${count} champions (Tier ${tier})`}
+              >
+                <img
+                  src={`/assets/traits/${trait.image.full}`}
+                  alt={trait.name}
+                  className="w-4 h-4 object-cover"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+                <span className={`text-xs font-medium ${tierColor}`}>
+                  {count}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Hexagon grid of champions */}
+      <div className="flex flex-wrap gap-1 justify-start">
         {ownedChampionsList.map(({ champion, starLevel, championId }) => (
-          <div
+          <HexagonChampion
             key={championId}
+            champion={champion}
+            starLevel={starLevel}
+            size="large"
+            traits={data.traits}
             onClick={() => cycleChampionStars(championId)}
             onContextMenu={(e) => {
               e.preventDefault();
               setChampionStars(championId, undefined);
             }}
-            className="bg-gray-700 border border-gray-600 rounded p-2 cursor-pointer hover:bg-gray-600 transition-colors"
-          >
-            <div className="flex items-center justify-center h-12 mb-1">
-              <ChampionIcon 
-                champion={champion}
-                starLevel={starLevel}
-                size="small"
-              />
-            </div>
-            <div className="text-xs text-white text-center truncate">{champion.name}</div>
-            <div className="text-xs text-center">
-              <span className={starColors[starLevel as keyof typeof starColors] || 'text-gray-400'}>{'★'.repeat(starLevel)}</span>
-            </div>
-          </div>
+          />
         ))}
       </div>
 

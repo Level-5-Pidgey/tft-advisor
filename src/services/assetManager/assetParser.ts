@@ -384,10 +384,22 @@ export class AssetParser {
           continue;
         }
 
-        // Map tier number to string
+        // Parse tier from image filename roman numerals
         let tier: 'silver' | 'gold' | 'prismatic' = 'silver';
-        if (augment.tier === 2) tier = 'gold';
-        else if (augment.tier === 3) tier = 'prismatic';
+        
+        // Extract tier from image filename (roman numerals)
+        const imageFilename = augment.image?.full || '';
+        if (imageFilename.includes('_III')) {
+          tier = 'prismatic';
+        } else if (imageFilename.includes('_II')) {
+          tier = 'gold';
+        } else if (imageFilename.includes('_I')) {
+          tier = 'silver';
+        } else if (augment.tier) {
+          // Fallback to numeric tier if filename doesn't have roman numerals
+          if (augment.tier === 2) tier = 'gold';
+          else if (augment.tier === 3) tier = 'prismatic';
+        }
 
         augments[id] = {
           id: augment.id,
