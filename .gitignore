@@ -50,8 +50,9 @@ Thumbs.db
 
 # Agentic Code Editors
 CLAUDE.md
-.claude
+.claude/
 *:Zone.Identifier
+.serena/
 
 # ReactBuddy files
 src/dev/
