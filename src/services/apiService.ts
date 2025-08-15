@@ -14,6 +14,7 @@ const HEALTH_URL = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:300
 
 interface AssetStatus {
 	initialized: boolean;
+	isUpdating: boolean;
 	version: string | null;
 	lastUpdated: Date | null;
 	itemCount: number;

@@ -4,6 +4,7 @@ import type { TFTData, DownloadProgress } from '../types/tft';
 
 export function isAssetStatus(obj: unknown): obj is {
 	initialized: boolean;
+	isUpdating: boolean;
 	version: string | null;
 	lastUpdated: Date | null;
 	itemCount: number;
@@ -17,6 +18,7 @@ export function isAssetStatus(obj: unknown): obj is {
 		typeof obj === 'object' &&
 		obj !== null &&
 		'initialized' in obj &&
+		'isUpdating' in obj &&
 		'version' in obj &&
 		'lastUpdated' in obj &&
 		'itemCount' in obj &&
@@ -26,6 +28,7 @@ export function isAssetStatus(obj: unknown): obj is {
 		'cacheSize' in obj &&
 		'isValid' in obj &&
 		typeof (obj as Record<string, unknown>).initialized === 'boolean' &&
+		typeof (obj as Record<string, unknown>).isUpdating === 'boolean' &&
 		(typeof (obj as Record<string, unknown>).version === 'string' ||
 			(obj as Record<string, unknown>).version === null) &&
 		typeof (obj as Record<string, unknown>).itemCount === 'number' &&

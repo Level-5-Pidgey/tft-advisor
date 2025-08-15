@@ -27,6 +27,7 @@ export interface TFTItem {
 	isComponent: boolean;
 	isCompleted: boolean;
 	localImagePath?: string;
+	composition?: string[]; // Array of component item IDs needed to craft this item
 }
 
 export interface TFTChampion {

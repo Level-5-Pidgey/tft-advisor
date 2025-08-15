@@ -47,8 +47,8 @@ const costColors = {
 };
 
 const starColors = {
-	1: 'text-yellow-700',
-	2: 'text-gray-400',
+	1: 'text-yellow-600',
+	2: 'text-gray-200',
 	3: 'text-yellow-400',
 	4: 'text-teal-400',
 };
@@ -130,7 +130,8 @@ export function HexagonChampion({
 				<div
 					className={`absolute bottom-3 left-0 right-0 text-center ${sizeConfig.name} font-bold text-white flex items-center justify-center gap-1`}
 					style={{
-						textShadow: '2px 2px 4px rgba(0, 0, 0, 0.9), 0 2px 4px rgba(0, 0, 0, 0.7)',
+						textShadow:
+							'2px 2px 4px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.8), 1px 1px 0 rgba(0, 0, 0, 1), -1px -1px 0 rgba(0, 0, 0, 1), 1px -1px 0 rgba(0, 0, 0, 1), -1px 1px 0 rgba(0, 0, 0, 1)',
 					}}
 				>
 					<div
@@ -145,7 +146,8 @@ export function HexagonChampion({
 				<div
 					className={`absolute bottom-0 left-0 right-0 text-center ${sizeConfig.stars} ${starColor} font-bold`}
 					style={{
-						textShadow: '2px 2px 4px rgba(0, 0, 0, 0.7), 0 3px 1px rgba(0, 0, 0, 0.9)',
+						textShadow:
+							'2px 2px 4px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.8), 1px 1px 0 rgba(0, 0, 0, 1), -1px -1px 0 rgba(0, 0, 0, 1), 1px -1px 0 rgba(0, 0, 0, 1), -1px 1px 0 rgba(0, 0, 0, 1)',
 					}}
 				>
 					{'★'.repeat(starLevel)}

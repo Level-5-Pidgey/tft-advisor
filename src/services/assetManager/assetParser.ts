@@ -13,6 +13,20 @@ export const isTutorialAsset = (id: string, assetId?: string, imagePath?: string
 	);
 };
 
+// Helper function to detect TFT set number from Riot version string
+export const detectTFTSetNumber = (version: string): number => {
+	// Extract major version number (e.g., "15.16.1" → 15)
+	const major = parseInt(version.split('.')[0]);
+
+	// Validate that it's a reasonable set number (TFT started with Set 1)
+	if (isNaN(major) || major < 1 || major > 50) {
+		console.warn(`Detected unusual TFT set number: ${major} from version ${version}, defaulting to 15`);
+		return 15; // Default to current known set
+	}
+
+	return major;
+};
+
 interface RiotTFTItem {
 	id: string;
 	name: string;
@@ -107,13 +121,69 @@ interface RiotTFTAugment {
 	associatedTraits?: string[];
 }
 
+// MetaTFT data interfaces
+interface MetaTFTItem {
+	apiName: string;
+	name: string;
+	composition?: string[]; // Array of component item IDs
+}
+
+interface MetaTFTResponse {
+	items: MetaTFTItem[];
+}
+
+// Helper function to construct MetaTFT URL for a specific set
+const getMetaTFTUrl = (setNumber: number): string => {
+	return `https://data.metatft.com/lookups/TFTSet${setNumber}_latest_en_us.json`;
+};
+
+// Helper function to normalize item IDs for mapping
+const normalizeItemId = (id: string): string => {
+	// Remove common prefixes to standardize matching
+	return id.replace(/^TFT_Item_|^TFT15_Item_|^TFT\d+_Item_/i, '').toLowerCase();
+};
+
+// Helper function to fetch MetaTFT composition data
+const fetchMetaTFTData = async (setNumber: number): Promise<Record<string, string[]>> => {
+	const url = getMetaTFTUrl(setNumber);
+	console.log(`Fetching MetaTFT composition data from: ${url}`);
+
+	try {
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`HTTP error! status: ${response.status}`);
+		}
+
+		const data: MetaTFTResponse = await response.json();
+		const compositionMap: Record<string, string[]> = {};
+
+		// Process items and build composition map
+		for (const item of data.items) {
+			if (item.composition && item.composition.length > 0) {
+				// Normalize the item ID for easier matching with Riot data
+				const normalizedId = normalizeItemId(item.apiName);
+				compositionMap[normalizedId] = item.composition;
+
+				// Also store with original ID as fallback
+				compositionMap[item.apiName] = item.composition;
+			}
+		}
+
+		console.log(`Successfully fetched composition data for ${Object.keys(compositionMap).length} items`);
+		return compositionMap;
+	} catch (error) {
+		console.warn(`Failed to fetch MetaTFT data for set ${setNumber}:`, error);
+		return {};
+	}
+};
+
 export class AssetParser {
 	constructor(private onProgress?: (progress: DownloadProgress) => void) {}
 
 	async parseAssets(extractedDir: string, version: string): Promise<TFTData> {
 		this.reportProgress({
 			downloaded: 0,
-			total: 4,
+			total: 5,
 			percentage: 0,
 			stage: 'processing',
 			message: 'Starting asset parsing...',
@@ -130,7 +200,24 @@ export class AssetParser {
 
 			this.reportProgress({
 				downloaded: 4,
-				total: 4,
+				total: 5,
+				percentage: 80,
+				stage: 'processing',
+				message: 'Fetching item composition data...',
+			});
+
+			// Detect TFT set number and fetch MetaTFT composition data
+			const setNumber = detectTFTSetNumber(version);
+			console.log(`Detected TFT Set ${setNumber} from version ${version}`);
+
+			const metaTFTCompositions = await fetchMetaTFTData(setNumber);
+
+			// Merge composition data into items
+			const enhancedItems = this.mergeCompositionData(items, metaTFTCompositions);
+
+			this.reportProgress({
+				downloaded: 5,
+				total: 5,
 				percentage: 100,
 				stage: 'processing',
 				message: 'Asset parsing completed',
@@ -138,7 +225,7 @@ export class AssetParser {
 
 			return {
 				version,
-				items,
+				items: enhancedItems,
 				champions,
 				traits,
 				augments,
@@ -522,5 +609,76 @@ export class AssetParser {
 			console.warn('Data validation failed:', error);
 			return false;
 		}
+	}
+
+	/**
+	 * Merge MetaTFT composition data into Riot items
+	 */
+	private mergeCompositionData(
+		riotItems: Record<string, TFTItem>,
+		metaCompositions: Record<string, string[]>
+	): Record<string, TFTItem> {
+		const enhancedItems = { ...riotItems };
+		let matchedCount = 0;
+		const totalCompositions = Object.keys(metaCompositions).length;
+
+		console.log(
+			`Attempting to merge ${totalCompositions} composition recipes into ${Object.keys(riotItems).length} Riot items`
+		);
+
+		// Try multiple matching strategies
+		for (const [riotId, riotItem] of Object.entries(enhancedItems)) {
+			// Strategy 1: Direct ID match
+			if (metaCompositions[riotId]) {
+				enhancedItems[riotId] = { ...riotItem, composition: metaCompositions[riotId] };
+				matchedCount++;
+				continue;
+			}
+
+			// Strategy 2: Normalized ID match
+			const normalizedRiotId = normalizeItemId(riotId);
+			if (metaCompositions[normalizedRiotId]) {
+				enhancedItems[riotId] = { ...riotItem, composition: metaCompositions[normalizedRiotId] };
+				matchedCount++;
+				continue;
+			}
+
+			// Strategy 3: Name-based matching (case-insensitive)
+			const riotName = riotItem.name.toLowerCase().trim();
+			for (const [metaId, composition] of Object.entries(metaCompositions)) {
+				// Extract name from MetaTFT ID if possible or try direct name comparison
+				const potentialNames = [
+					metaId.toLowerCase(),
+					normalizeItemId(metaId).toLowerCase(),
+					metaId
+						.replace(/tft\d*_item_/gi, '')
+						.replace(/_/g, ' ')
+						.toLowerCase(),
+				];
+
+				if (potentialNames.some(name => name.includes(riotName) || riotName.includes(name))) {
+					enhancedItems[riotId] = { ...riotItem, composition };
+					matchedCount++;
+					break;
+				}
+			}
+		}
+
+		console.log(
+			`Successfully matched ${matchedCount} items with composition data out of ${totalCompositions} available compositions`
+		);
+
+		// Log some examples for debugging
+		const itemsWithCompositions = Object.entries(enhancedItems).filter(([, item]) => item.composition);
+		console.log(
+			`Sample items with compositions:`,
+			itemsWithCompositions.slice(0, 3).map(([id, item]) => ({
+				id,
+				name: item.name,
+				composition: item.composition,
+			}))
+		);
+
+		return enhancedItems;
 	}
 }

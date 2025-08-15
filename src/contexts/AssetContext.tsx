@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState, type ReactNode, useCallback } from 'react';
+import { createContext, useEffect, useState, useRef, type ReactNode, useCallback } from 'react';
 import { apiService } from '../services/apiService';
 import type { TFTData, DownloadProgress } from '../types/tft';
 
@@ -37,7 +37,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
 	const [error, setError] = useState<Error | null>(null);
 	const [progress, setProgress] = useState<DownloadProgress | null>(null);
 	const [loadingMode, setLoadingMode] = useState<'overlay' | 'minimal' | 'hidden'>('overlay');
-	const [cancelController, setCancelController] = useState<AbortController | null>(null);
+	const cancelControllerRef = useRef<AbortController | null>(null);
 	const [stats, setStats] = useState({
 		version: null as string | null,
 		itemCount: 0,
@@ -54,7 +54,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
 
 				// Create abort controller for cancellation
 				const controller = new AbortController();
-				setCancelController(controller);
+				cancelControllerRef.current = controller;
 
 				// Report progress
 				setProgress({
@@ -83,8 +83,43 @@ export function AssetProvider({ children }: AssetProviderProps) {
 					return;
 				}
 
+				// If server is already updating, connect to SSE stream to show progress
+				if (status.isUpdating) {
+					console.log('🔄 Server is already updating assets, connecting to stream...');
+
+					await new Promise<void>((resolve, reject) => {
+						const cleanupStream = apiService.streamAssetUpdate(
+							progress => {
+								// Check if operation was cancelled
+								if (controller.signal.aborted) {
+									return;
+								}
+								console.log('📊 Progress update:', progress);
+								setProgress(progress);
+							},
+							result => {
+								console.log('✅ Update completed:', result);
+								if (result.success) {
+									resolve();
+								} else {
+									reject(new Error(result.error || 'Update failed'));
+								}
+							},
+							error => {
+								console.error('❌ Update error:', error);
+								reject(error);
+							}
+						);
+
+						// Store cleanup function for cancellation
+						controller.signal.addEventListener('abort', () => {
+							cleanupStream();
+							reject(new Error('Update cancelled'));
+						});
+					});
+				}
 				// If we need to update or assets aren't initialized
-				if (forceUpdate || !status.initialized) {
+				else if (forceUpdate || !status.initialized) {
 					setProgress({
 						downloaded: 0,
 						total: 0,
@@ -193,13 +228,13 @@ export function AssetProvider({ children }: AssetProviderProps) {
 	}, [loadAssets]);
 
 	const cancelAssets = useCallback(() => {
-		if (cancelController) {
-			cancelController.abort();
+		if (cancelControllerRef.current) {
+			cancelControllerRef.current.abort();
 			setLoading(false);
 			setProgress(null);
-			setCancelController(null);
+			cancelControllerRef.current = null;
 		}
-	}, [cancelController]);
+	}, []);
 
 	const getItemImagePath = async (itemId: string) => {
 		return await apiService.getImagePath('items', itemId);
@@ -244,11 +279,11 @@ export function AssetProvider({ children }: AssetProviderProps) {
 		// Cleanup function to cancel any ongoing requests when component unmounts
 		return () => {
 			mounted = false;
-			if (cancelController) {
-				cancelController.abort();
+			if (cancelControllerRef.current) {
+				cancelControllerRef.current.abort();
 			}
 		};
-	}, [cancelController, cleanupOldTempFiles, loadAssets]); // Add necessary dependencies
+	}, [cleanupOldTempFiles, loadAssets]); // Remove cancelController to prevent infinite loop
 
 	const value: AssetContextType = {
 		assets,

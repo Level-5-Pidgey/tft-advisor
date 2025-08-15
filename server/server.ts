@@ -17,6 +17,9 @@ app.use(
 // Initialize asset manager with the default configuration
 const assetManager = new AssetManager();
 
+// Track if an asset update is currently in progress
+let isUpdating = false;
+
 // Asset status endpoint
 app.get('/api/assets/status', async c => {
 	try {
@@ -25,6 +28,7 @@ app.get('/api/assets/status', async c => {
 
 		return c.json({
 			initialized: isInitialized,
+			isUpdating,
 			version: stats.version,
 			lastUpdated: stats.lastUpdated,
 			itemCount: stats.itemCount,
@@ -47,7 +51,20 @@ app.get('/api/assets/status', async c => {
 
 // Update assets endpoint with progress streaming
 app.post('/api/assets/update', async c => {
+	// Check if an update is already in progress
+	if (isUpdating) {
+		return c.json(
+			{
+				success: false,
+				error: 'Update already in progress',
+				inProgress: true,
+			},
+			202 // Accepted but processing
+		);
+	}
+
 	try {
+		isUpdating = true;
 		const result = await assetManager.updateAssets(true);
 
 		if (result.success) {
@@ -73,6 +90,8 @@ app.post('/api/assets/update', async c => {
 			},
 			500
 		);
+	} finally {
+		isUpdating = false;
 	}
 });
 
@@ -91,7 +110,21 @@ app.get('/api/assets/update/stream', async () => {
 			// Send initial connection event
 			sendEvent({ type: 'connected', message: 'Connected to update stream' });
 
+			// Check if an update is already in progress
+			if (isUpdating) {
+				sendEvent({
+					type: 'error',
+					data: {
+						success: false,
+						error: 'Update already in progress',
+					},
+				});
+				controller.close();
+				return;
+			}
+
 			// Start the update process with progress callback
+			isUpdating = true;
 			assetManager
 				.updateAssets(true, progress => {
 					sendEvent({ type: 'progress', data: progress });
@@ -126,10 +159,14 @@ app.get('/api/assets/update/stream', async () => {
 						},
 					});
 					controller.close();
+				})
+				.finally(() => {
+					isUpdating = false;
 				});
 		},
 		cancel() {
 			// SSE stream cancelled by client
+			isUpdating = false;
 		},
 	});
 
@@ -159,6 +196,166 @@ app.get('/api/assets/data', async c => {
 		}
 
 		return c.json(data);
+	} catch (error) {
+		return c.json(
+			{
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
+// Calculate component priority for a composition
+app.post('/api/compositions/component-priority', async c => {
+	try {
+		const body = await c.req.json();
+		const { units, playerItems } = body;
+
+		if (!units || (!units.early && !units.late)) {
+			return c.json({ error: 'Invalid composition data' }, 400);
+		}
+
+		// Initialize if not already done
+		if (!assetManager.isInitialized()) {
+			await assetManager.initialize();
+		}
+
+		// Get all items from asset manager
+		const items = await assetManager.getItems();
+
+		if (!items) {
+			return c.json({ error: 'No asset data available' }, 404);
+		}
+
+		// Count player items (convert array to counts)
+		const playerItemCounts: Record<string, number> = {};
+		if (playerItems && Array.isArray(playerItems)) {
+			for (const itemId of playerItems) {
+				playerItemCounts[itemId] = (playerItemCounts[itemId] || 0) + 1;
+			}
+		}
+
+		// Extract all items needed from the composition
+		const itemsNeeded: string[] = [];
+		const allUnits = [...(units.early || []), ...(units.late || [])];
+
+		for (const unit of allUnits) {
+			if (unit.items && Array.isArray(unit.items)) {
+				itemsNeeded.push(...unit.items);
+			}
+		}
+
+		// Count components needed for all items
+		const componentNeeds: Record<string, number> = {};
+		const itemsProcessed: string[] = [];
+
+		for (const itemId of itemsNeeded) {
+			const item = items[itemId];
+			if (!item) {
+				console.warn(`Item ${itemId} not found in asset data`);
+				continue;
+			}
+
+			itemsProcessed.push(itemId);
+
+			// If item has composition, count its components
+			if (item.composition && item.composition.length > 0) {
+				for (const componentId of item.composition) {
+					componentNeeds[componentId] = (componentNeeds[componentId] || 0) + 1;
+				}
+			} else {
+				// If no composition data, treat the item itself as needed
+				// (this handles basic components or items without crafting recipes)
+				componentNeeds[itemId] = (componentNeeds[itemId] || 0) + 1;
+			}
+		}
+
+		// Subtract what the player already has
+		const componentPriority: Array<{ componentId: string; needed: number; owned: number; priority: number }> = [];
+
+		for (const [componentId, needed] of Object.entries(componentNeeds)) {
+			const owned = playerItemCounts[componentId] || 0;
+			const priority = Math.max(0, needed - owned); // How many more we need
+
+			if (priority > 0) {
+				componentPriority.push({
+					componentId,
+					needed,
+					owned,
+					priority,
+				});
+			}
+		}
+
+		// Sort by priority (highest first), then by total needed
+		componentPriority.sort((a, b) => {
+			if (a.priority !== b.priority) {
+				return b.priority - a.priority; // Descending by priority
+			}
+			return b.needed - a.needed; // Descending by total needed
+		});
+
+		return c.json({
+			componentPriority: componentPriority.map(item => item.componentId),
+			success: true,
+			calculation: {
+				itemsNeeded: itemsProcessed,
+				componentsNeeded: Object.keys(componentNeeds),
+				playerItems: playerItems || [],
+				componentDetails: componentPriority,
+				totalItemsInComposition: itemsNeeded.length,
+				uniqueItemsProcessed: itemsProcessed.length,
+			},
+		});
+	} catch (error) {
+		return c.json(
+			{
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
+// Get crafting components for an item
+app.get('/api/items/:itemId/components', async c => {
+	try {
+		const { itemId } = c.req.param();
+
+		// Initialize if not already done
+		if (!assetManager.isInitialized()) {
+			await assetManager.initialize();
+		}
+
+		// Get all items from asset manager
+		const items = await assetManager.getItems();
+
+		if (!items) {
+			return c.json({ error: 'No asset data available' }, 404);
+		}
+
+		// Find the requested item
+		const item = items[itemId];
+
+		if (!item) {
+			return c.json(
+				{
+					error: `Item with ID '${itemId}' not found`,
+					itemId,
+					success: false,
+				},
+				404
+			);
+		}
+
+		// Return the item's composition (crafting components)
+		return c.json({
+			itemId,
+			itemName: item.name,
+			components: item.composition || [], // Empty array if no composition data
+			success: true,
+		});
 	} catch (error) {
 		return c.json(
 			{
@@ -211,10 +408,13 @@ async function startServer() {
 	try {
 		// Initialize assets first (required for compositions)
 		if (!assetManager.isInitialized()) {
+			isUpdating = true;
 			await assetManager.initialize();
 		}
 	} catch (error) {
 		console.error('❌ Failed to initialize systems:', error);
+	} finally {
+		isUpdating = false;
 	}
 }
 
