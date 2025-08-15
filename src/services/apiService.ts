@@ -1,10 +1,11 @@
-import type { TFTData, TFTItem, TFTChampion, TFTTrait, TFTAugment } from '../types/tft';
+import type { TFTData, TFTItem, TFTChampion, TFTTrait, TFTAugment, DownloadProgress } from '../types/tft';
 import {
 	isAssetStatus,
 	isUpdateResult,
 	isTFTData,
 	isHealthResponse,
 	isImagePathResponse,
+	isDownloadProgress,
 	ValidationError,
 } from '../utils/validation';
 
@@ -58,7 +59,7 @@ class ApiService {
 	}
 
 	streamAssetUpdate(
-		onProgress: (progress: unknown) => void,
+		onProgress: (progress: DownloadProgress) => void,
 		onComplete: (result: UpdateResult) => void,
 		onError: (error: Error) => void
 	): () => void {
@@ -77,6 +78,11 @@ class ApiService {
 						console.log('Connected to update stream:', data.message);
 						break;
 					case 'progress':
+						if (!isDownloadProgress(data.data)) {
+							console.warn('Invalid progress data received:', data.data);
+							onError(new ValidationError('Invalid progress data', 'DownloadProgress', data.data));
+							return;
+						}
 						onProgress(data.data);
 						break;
 					case 'complete':

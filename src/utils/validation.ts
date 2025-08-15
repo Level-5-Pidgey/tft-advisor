@@ -1,6 +1,6 @@
 // Type guards for API response validation
 
-import type { TFTData } from '../types/tft';
+import type { TFTData, DownloadProgress } from '../types/tft';
 
 export function isAssetStatus(obj: unknown): obj is {
 	initialized: boolean;
@@ -90,6 +90,29 @@ export function isImagePathResponse(obj: unknown): obj is {
 		obj !== null &&
 		'imagePath' in obj &&
 		typeof (obj as Record<string, unknown>).imagePath === 'string'
+	);
+}
+
+export function isDownloadProgress(obj: unknown): obj is DownloadProgress {
+	if (typeof obj !== 'object' || obj === null) {
+		return false;
+	}
+
+	const progress = obj as Record<string, unknown>;
+	const validStages = ['connecting', 'downloading', 'extracting', 'processing', 'complete'];
+
+	return (
+		'downloaded' in progress &&
+		'total' in progress &&
+		'percentage' in progress &&
+		'stage' in progress &&
+		'message' in progress &&
+		typeof progress.downloaded === 'number' &&
+		typeof progress.total === 'number' &&
+		typeof progress.percentage === 'number' &&
+		typeof progress.stage === 'string' &&
+		validStages.includes(progress.stage as string) &&
+		typeof progress.message === 'string'
 	);
 }
 
