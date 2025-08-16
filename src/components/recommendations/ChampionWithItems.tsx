@@ -1,7 +1,7 @@
 import { HexagonChampion } from '../HexagonChampion';
 import { ItemSlot } from './ItemSlot';
 import { useAssetContext } from '../../hooks/useAssetContext';
-import type { CompUnit } from '../../types/recommendation';
+import type { CompItem, CompUnit } from '../../types/recommendation';
 
 interface ChampionWithItemsProps {
 	unit: CompUnit;
@@ -58,9 +58,7 @@ export function ChampionWithItems({ unit, size = 'medium', showItemTooltips = tr
 						<ItemSlot item={unit.items[2]} size='small' showTooltip={showItemTooltips} />
 					</>
 				) : (
-					<div className='invisible'>
-						{/* Invisible placeholder to maintain consistent height */}
-					</div>
+					<div className='invisible'>{/* Invisible placeholder to maintain consistent height */}</div>
 				)}
 			</div>
 

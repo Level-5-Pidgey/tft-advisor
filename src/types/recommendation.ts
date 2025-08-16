@@ -36,7 +36,7 @@ interface CompUnit {
 	items: [CompItem?, CompItem?, CompItem?]; // Tuple enforcing max 3 completed items
 }
 
-interface CompItem {
+export interface CompItem {
 	name: string;
 	status: 'available' | 'has_components' | 'missing';
 	alternatives?: string[]; // For tooltip display

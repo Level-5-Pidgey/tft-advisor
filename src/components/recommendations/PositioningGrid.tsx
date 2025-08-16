@@ -65,7 +65,7 @@ export function PositioningGrid({ units, hexSize = 32 }: PositioningGridProps) {
 						const championData = assets.champions[getChampionAssetKey(unit.name)];
 						if (championData) {
 							const isMissing = unit.status === 'missing';
-							
+
 							// Apply offset to champion elements to center them with their text elements
 							const championTransform = transform.replace(
 								/translate\(([^,]+),\s*([^)]+)\)/,
