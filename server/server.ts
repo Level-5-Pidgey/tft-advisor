@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { cors } from 'hono/cors';
 import { AssetManager } from '../src/services/assetManager';
+import { CompositionService } from './services/CompositionService';
+import { RecommendationEngine } from './services/RecommendationEngine';
 
 const app = new Hono();
 
@@ -16,6 +18,10 @@ app.use(
 
 // Initialize asset manager with the default configuration
 const assetManager = new AssetManager();
+
+// Initialize composition service and recommendation engine
+const compositionService = new CompositionService();
+const recommendationEngine = new RecommendationEngine(compositionService);
 
 // Track if an asset update is currently in progress
 let isUpdating = false;
@@ -394,6 +400,138 @@ app.get('/api/assets/images/:type/:id', async c => {
 	}
 });
 
+// Get personalized recommendations based on board state
+app.post('/api/recommendations', async c => {
+	try {
+		const body = await c.req.json();
+		const { boardState, maxResults = 5, minScore = 0 } = body;
+
+		if (!boardState) {
+			return c.json({ error: 'Board state is required' }, 400);
+		}
+
+		// Validate board state structure
+		if (
+			typeof boardState !== 'object' ||
+			!boardState.items ||
+			!boardState.champions ||
+			!Array.isArray(boardState.augments)
+		) {
+			return c.json({ error: 'Invalid board state format' }, 400);
+		}
+
+		// Check if composition service is ready
+		if (!compositionService.isReady()) {
+			return c.json({ error: 'Composition service not ready' }, 503);
+		}
+
+		// Get recommendations
+		const recommendations = await recommendationEngine.getRecommendations(boardState, maxResults, minScore);
+
+		return c.json({
+			success: true,
+			recommendations,
+			metadata: {
+				maxResults,
+				minScore,
+				totalFound: recommendations.length,
+				timestamp: new Date().toISOString(),
+			},
+		});
+	} catch (error) {
+		console.error('[API] Error getting recommendations:', error);
+		return c.json(
+			{
+				success: false,
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
+// Get composition statistics
+app.get('/api/compositions/stats', async c => {
+	try {
+		const stats = compositionService.getCompositionStats();
+		return c.json({
+			success: true,
+			stats,
+		});
+	} catch (error) {
+		return c.json(
+			{
+				success: false,
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
+// Manually refresh composition data
+app.post('/api/compositions/refresh', async c => {
+	try {
+		if (compositionService.isUpdating()) {
+			return c.json(
+				{
+					success: false,
+					error: 'Composition refresh already in progress',
+					inProgress: true,
+				},
+				202
+			);
+		}
+
+		const result = await compositionService.refreshCompositions();
+
+		return c.json({
+			success: result.success,
+			result: {
+				totalCompositions: result.totalCompositions,
+				sources: result.sources,
+				errors: result.errors,
+				lastUpdated: result.lastUpdated,
+			},
+		});
+	} catch (error) {
+		return c.json(
+			{
+				success: false,
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
+// Health check endpoint for compositions
+app.get('/api/compositions/health', async c => {
+	try {
+		const isReady = compositionService.isReady();
+		const isUpdating = compositionService.isUpdating();
+		const stats = compositionService.getCompositionStats();
+		const lastResult = compositionService.getLastScrapeResult();
+
+		return c.json({
+			ready: isReady,
+			updating: isUpdating,
+			compositionsCount: stats.totalCompositions,
+			lastUpdated: stats.lastUpdated,
+			sources: lastResult?.sources || [],
+			errors: lastResult?.errors || [],
+		});
+	} catch (error) {
+		return c.json(
+			{
+				ready: false,
+				error: error instanceof Error ? error.message : 'Unknown error',
+			},
+			500
+		);
+	}
+});
+
 const port = process.env.PORT || 3001;
 
 // Start server and initialize systems
@@ -411,6 +549,11 @@ async function startServer() {
 			isUpdating = true;
 			await assetManager.initialize();
 		}
+
+		// Initialize composition service (includes scraping)
+		console.log('🔄 Initializing composition service...');
+		await compositionService.initialize();
+		console.log('✅ Composition service initialized');
 	} catch (error) {
 		console.error('❌ Failed to initialize systems:', error);
 	} finally {

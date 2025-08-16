@@ -5,13 +5,14 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"dev:server": "~/.bun/bin/bun run server/server.ts",
-		"dev:full": "concurrently \"~/.bun/bin/bun run dev:server\" \"~/.bun/bin/bun run dev\"",
+		"dev:server": "bun run server/server.ts",
+		"dev:full": "concurrently \"bun run dev:server\" \"bun run dev\"",
 		"build": "tsc -b && vite build",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
+		"cleanup": "concurrently \"bun run lint:fix\" \"bun run format\"",
 		"preview": "vite preview"
 	},
 	"dependencies": {

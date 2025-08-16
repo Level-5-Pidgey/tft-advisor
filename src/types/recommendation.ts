@@ -28,7 +28,7 @@ export type CompositionRecommendation = {
 	guideUrl?: string; // Link to original guide
 };
 
-interface CompUnit {
+export interface CompUnit {
 	name: string;
 	stars: ChampionStarLevel;
 	status: 'owned' | 'missing' | 'upgradable';

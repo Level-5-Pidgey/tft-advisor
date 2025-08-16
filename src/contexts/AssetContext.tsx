@@ -216,7 +216,7 @@ export function AssetProvider({ children }: AssetProviderProps) {
 			} finally {
 				setLoading(false);
 				setProgress(null);
-				setCancelController(null);
+				cancelControllerRef.current = null;
 			}
 		},
 		[loadingMode]

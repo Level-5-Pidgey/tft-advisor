@@ -17,6 +17,14 @@ interface CompactItemProps {
 }
 
 function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
+	// Additional safety check - don't render if count is 0 or negative
+	if (!item || count <= 0) {
+		return null;
+	}
+	
+	// Ensure count is always at least 1 for display purposes
+	const displayCount = Math.max(1, count);
+
 	return (
 		<div
 			onClick={onAdd}
@@ -39,12 +47,12 @@ function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
 			</div>
 
 			{/* Quantity badge */}
-			{count > 1 && (
+			{displayCount > 1 && (
 				<div
-					className='absolute -top-1 -right-1 text-black text-xs rounded-full min-w-[18px] h-[18px] flex items-center justify-center font-bold border border-gray-800 shadow-sm'
+					className='absolute -top-2 -right-2 text-black text-xs rounded-full min-w-[18px] h-[18px] flex items-center justify-center font-bold border border-gray-800 shadow-sm z-10'
 					style={{ backgroundColor: '#c9aa71' }}
 				>
-					{count > 99 ? '99+' : count}
+					{displayCount > 99 ? '99+' : displayCount}
 				</div>
 			)}
 		</div>
@@ -76,10 +84,11 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 	const totalItems = getItemTotal();
 
 	// Group items by type
-	const { components, completedItems } = useMemo(() => {
+	const { components, completedItems, radiantItems } = useMemo(() => {
 		const components = ownedItemsList.filter(({ item }) => item.isComponent);
-		const completedItems = ownedItemsList.filter(({ item }) => item.isCompleted);
-		return { components, completedItems };
+		const completedItems = ownedItemsList.filter(({ item }) => item.isCompleted && !item.name.toLowerCase().includes('radiant'));
+		const radiantItems = ownedItemsList.filter(({ item }) => item.name.toLowerCase().includes('radiant'));
+		return { components, completedItems, radiantItems };
 	}, [ownedItemsList]);
 
 	if (totalItems === 0) {
@@ -103,16 +112,18 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 				<div className='mb-3'>
 					<div className='text-xs text-gray-400 mb-1'>Components ({components.length})</div>
 					<div className='flex flex-wrap gap-1'>
-						{components.map(({ item, count, itemId }) => (
-							<CompactItem
-								key={itemId}
-								item={item}
-								count={count}
-								itemId={itemId}
-								onAdd={() => addItem(itemId)}
-								onRemove={() => removeItem(itemId)}
-							/>
-						))}
+						{components
+							.filter(({ item, count }) => item && count > 0)
+							.map(({ item, count, itemId }) => (
+								<CompactItem
+									key={itemId}
+									item={item}
+									count={count}
+									itemId={itemId}
+									onAdd={() => addItem(itemId)}
+									onRemove={() => removeItem(itemId)}
+								/>
+							))}
 					</div>
 				</div>
 			)}
@@ -122,16 +133,39 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 				<div className='mb-3'>
 					<div className='text-xs text-gray-400 mb-1'>Completed Items ({completedItems.length})</div>
 					<div className='flex flex-wrap gap-1'>
-						{completedItems.map(({ item, count, itemId }) => (
-							<CompactItem
-								key={itemId}
-								item={item}
-								count={count}
-								itemId={itemId}
-								onAdd={() => addItem(itemId)}
-								onRemove={() => removeItem(itemId)}
-							/>
-						))}
+						{completedItems
+							.filter(({ item, count }) => item && count > 0)
+							.map(({ item, count, itemId }) => (
+								<CompactItem
+									key={itemId}
+									item={item}
+									count={count}
+									itemId={itemId}
+									onAdd={() => addItem(itemId)}
+									onRemove={() => removeItem(itemId)}
+								/>
+							))}
+					</div>
+				</div>
+			)}
+
+			{/* Radiant items grid */}
+			{radiantItems.length > 0 && (
+				<div className='mb-3'>
+					<div className='text-xs text-gray-400 mb-1'>Radiant Items ({radiantItems.length})</div>
+					<div className='flex flex-wrap gap-1'>
+						{radiantItems
+							.filter(({ item, count }) => item && count > 0)
+							.map(({ item, count, itemId }) => (
+								<CompactItem
+									key={itemId}
+									item={item}
+									count={count}
+									itemId={itemId}
+									onAdd={() => addItem(itemId)}
+									onRemove={() => removeItem(itemId)}
+								/>
+							))}
 					</div>
 				</div>
 			)}

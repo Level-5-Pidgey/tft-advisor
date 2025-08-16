@@ -38,6 +38,36 @@ export function UnifiedSearch({
 		setSelectedIndex(-1);
 	}, [searchTerm, hasResults, isSearching]);
 
+	// Handle result selection
+	const handleSelectResult = useCallback(
+		(result: SearchResult) => {
+			switch (result.type) {
+				case 'item':
+					addItem(result.id);
+					break;
+				case 'champion':
+					cycleChampionStars(result.id);
+					break;
+				case 'augment': {
+					// Find first available augment slot
+					const { augments } = useBoardState.getState();
+					const firstEmptySlot = augments.findIndex(slot => slot === undefined);
+					if (firstEmptySlot !== -1) {
+						setAugment(firstEmptySlot as 0 | 1 | 2, result.id);
+					}
+					break;
+				}
+			}
+
+			// Clear search after selection
+			setSearchTerm('');
+			setIsDropdownOpen(false);
+			setSelectedIndex(-1);
+			searchInputRef.current?.focus();
+		},
+		[addItem, cycleChampionStars, setAugment]
+	);
+
 	// Handle keyboard navigation
 	const handleKeyDown = useCallback(
 		(e: React.KeyboardEvent) => {
@@ -67,36 +97,6 @@ export function UnifiedSearch({
 			}
 		},
 		[isDropdownOpen, selectedIndex, results, handleSelectResult]
-	);
-
-	// Handle result selection
-	const handleSelectResult = useCallback(
-		(result: SearchResult) => {
-			switch (result.type) {
-				case 'item':
-					addItem(result.id);
-					break;
-				case 'champion':
-					cycleChampionStars(result.id);
-					break;
-				case 'augment': {
-					// Find first available augment slot
-					const { augments } = useBoardState.getState();
-					const firstEmptySlot = augments.findIndex(slot => slot === undefined);
-					if (firstEmptySlot !== -1) {
-						setAugment(firstEmptySlot as 0 | 1 | 2, result.id);
-					}
-					break;
-				}
-			}
-
-			// Clear search after selection
-			setSearchTerm('');
-			setIsDropdownOpen(false);
-			setSelectedIndex(-1);
-			searchInputRef.current?.focus();
-		},
-		[addItem, cycleChampionStars, setAugment]
 	);
 
 	// Get appropriate image path function

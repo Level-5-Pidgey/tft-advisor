@@ -51,7 +51,7 @@ export function ChampionWithItems({ unit, size = 'medium', showItemTooltips = tr
 		<div className='flex flex-col items-center gap-1'>
 			{/* Item slots above champion - always reserve space to maintain alignment */}
 			<div className='flex gap-1 h-6'>
-				{unit.items.some((item: CompItem) => item) ? (
+				{unit.items.some((item: CompItem | undefined) => item !== undefined) ? (
 					<>
 						<ItemSlot item={unit.items[0]} size='small' showTooltip={showItemTooltips} />
 						<ItemSlot item={unit.items[1]} size='small' showTooltip={showItemTooltips} />

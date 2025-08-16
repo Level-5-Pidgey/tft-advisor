@@ -81,7 +81,7 @@ function AppContent() {
 						</div>
 
 						{/* Right Panel - Recommendations */}
-						<Recommendations error={error} retry={retry} />
+						<Recommendations />
 					</div>
 				</main>
 

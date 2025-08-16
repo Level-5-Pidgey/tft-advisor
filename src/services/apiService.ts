@@ -1,4 +1,6 @@
 import type { TFTData, TFTItem, TFTChampion, TFTTrait, TFTAugment, DownloadProgress } from '../types/tft';
+import type { CompositionRecommendation } from '../types/recommendation';
+import type { BoardState } from '../stores/boardState';
 import {
 	isAssetStatus,
 	isUpdateResult,
@@ -29,6 +31,45 @@ interface UpdateResult {
 	success: boolean;
 	version?: string;
 	fromCache?: boolean;
+	error?: string;
+}
+
+interface RecommendationResponse {
+	success: boolean;
+	recommendations: CompositionRecommendation[];
+	metadata: {
+		maxResults: number;
+		minScore: number;
+		totalFound: number;
+		timestamp: string;
+	};
+	error?: string;
+}
+
+interface CompositionStats {
+	totalCompositions: number;
+	sourceBreakdown: Record<string, number>;
+	lastUpdated: string | null;
+	tierBreakdown: Record<string, number>;
+	playstyleBreakdown: Record<string, number>;
+}
+
+interface CompositionStatsResponse {
+	success: boolean;
+	stats: CompositionStats;
+	error?: string;
+}
+
+interface CompositionHealthResponse {
+	ready: boolean;
+	updating: boolean;
+	compositionsCount: number;
+	lastUpdated: string | null;
+	sources: string[];
+	errors: Array<{
+		source: string;
+		error: string;
+	}>;
 	error?: string;
 }
 
@@ -191,6 +232,89 @@ class ApiService {
 		}
 	}
 
+	async getRecommendations(
+		boardState: BoardState,
+		maxResults: number = 5,
+		minScore: number = 0
+	): Promise<CompositionRecommendation[]> {
+		const response = await fetch(`${API_BASE_URL}/recommendations`, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+			},
+			body: JSON.stringify({
+				boardState,
+				maxResults,
+				minScore,
+			}),
+		});
+
+		if (!response.ok) {
+			throw new Error(`Failed to get recommendations: ${response.statusText}`);
+		}
+
+		const data: RecommendationResponse = await response.json();
+
+		if (!data.success) {
+			throw new Error(data.error || 'Failed to get recommendations');
+		}
+
+		return data.recommendations;
+	}
+
+	async getCompositionStats(): Promise<CompositionStats> {
+		const response = await fetch(`${API_BASE_URL}/compositions/stats`);
+
+		if (!response.ok) {
+			throw new Error(`Failed to get composition stats: ${response.statusText}`);
+		}
+
+		const data: CompositionStatsResponse = await response.json();
+
+		if (!data.success) {
+			throw new Error(data.error || 'Failed to get composition stats');
+		}
+
+		return data.stats;
+	}
+
+	async refreshCompositions(): Promise<{ success: boolean; message?: string }> {
+		try {
+			const response = await fetch(`${API_BASE_URL}/compositions/refresh`, {
+				method: 'POST',
+			});
+
+			if (!response.ok) {
+				throw new Error(`Failed to refresh compositions: ${response.statusText}`);
+			}
+
+			const data = await response.json();
+			return {
+				success: data.success,
+				message: data.success
+					? `Refreshed ${data.result?.totalCompositions || 0} compositions`
+					: data.error || 'Refresh failed',
+			};
+		} catch (error) {
+			console.warn('Composition refresh request failed:', error);
+			return {
+				success: false,
+				message: error instanceof Error ? error.message : 'Unknown error',
+			};
+		}
+	}
+
+	async getCompositionHealth(): Promise<CompositionHealthResponse> {
+		const response = await fetch(`${API_BASE_URL}/compositions/health`);
+
+		if (!response.ok) {
+			throw new Error(`Failed to get composition health: ${response.statusText}`);
+		}
+
+		const data: CompositionHealthResponse = await response.json();
+		return data;
+	}
+
 	async cleanupTempFiles(): Promise<{ success: boolean; message?: string }> {
 		try {
 			const response = await fetch(`${API_BASE_URL}/assets/cleanup`, {
@@ -210,4 +334,4 @@ class ApiService {
 }
 
 export const apiService = new ApiService();
-export type { AssetStatus, UpdateResult };
+export type { AssetStatus, UpdateResult, CompositionStats, CompositionHealthResponse };
