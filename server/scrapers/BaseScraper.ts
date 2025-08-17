@@ -1,11 +1,34 @@
-import type { CompositionRecommendation } from '../../src/types/recommendation';
+import type { CompositionRecommendation, CompItem } from '../../src/types/recommendation';
+import type { AssetManager } from '../../src/services/assetManager';
+import { detectTFTSetNumber } from '../../src/services/assetManager/assetParser';
 
-export interface ScrapedItem {
-	name: string;
-	status: 'missing';
+// Base interface for scraped data - can be extended by specific scrapers
+export interface BaseScrapedData {
+	tft_set?: string;
+	set?: string;
+	current_set?: string;
+	meta?: {
+		set?: string;
+	};
+	[key: string]: unknown;
 }
 
-export type ScrapedItemsTuple = [ScrapedItem?, ScrapedItem?, ScrapedItem?];
+export type ScrapedItemsTuple = [CompItem?, CompItem?, CompItem?];
+
+export type Traits = Array<{
+	name: string;
+	level: number;
+}>;
+
+export interface ScrapedUnit {
+	name: string;
+}
+
+export interface EndgameScrapedUnit extends ScrapedUnit {
+	items?: ScrapedItemsTuple;
+	stars: number;
+	position?: { x: number; y: number };
+}
 
 export interface ScrapedComposition {
 	id: string;
@@ -13,22 +36,10 @@ export interface ScrapedComposition {
 	tier?: string;
 	playstyle?: string;
 	units: {
-		early: Array<{
-			name: string;
-			stars: number;
-			items?: string[];
-		}>;
-		late: Array<{
-			name: string;
-			stars: number;
-			items?: string[];
-			position?: { x: number; y: number };
-		}>;
+		early: ScrapedUnit[];
+		late: EndgameScrapedUnit[];
 	};
-	traits: Array<{
-		name: string;
-		level: number;
-	}>;
+	traits: Traits;
 	guideUrl?: string;
 }
 
@@ -44,11 +55,83 @@ export abstract class BaseScraper {
 	protected abstract readonly sourceName: string;
 	protected abstract readonly baseUrl: string;
 
+	protected assetManager: AssetManager;
+
+	constructor(assetManager: AssetManager) {
+		this.assetManager = assetManager;
+	}
+
 	/**
 	 * Main method to scrape compositions from the data source
 	 * Should be implemented by each specific scraper
 	 */
 	abstract scrapeCompositions(): Promise<ScraperResult>;
+
+	/**
+	 * Extract TFT set number from various API formats
+	 * Handles different naming conventions across scraper APIs
+	 */
+	protected extractSetNumberFromAPI(apiSetData: string): number | null {
+		if (!apiSetData) return null;
+
+		// Common patterns across different APIs
+		const patterns = [
+			/TFTSet(\d+)/i, // MetaTFT: "TFTSet15"
+			/set[\s_-]?(\d+)/i, // Tactics.Tools: "Set 15", "set_15", "set-15"
+			/s(\d+)/i, // Short format: "S15"
+			/(\d+)/, // Just digits: "15"
+		];
+
+		for (const pattern of patterns) {
+			const match = apiSetData.match(pattern);
+			if (match) {
+				const setNumber = parseInt(match[1] || match[0], 10);
+
+				// Validate reasonable set number
+				if (setNumber >= 1 && setNumber <= 50) {
+					console.info(`[${this.sourceName}] Extracted set number ${setNumber} from API data: ${apiSetData}`);
+					return setNumber;
+				}
+			}
+		}
+
+		console.warn(`[${this.sourceName}] Could not parse set number from API data: ${apiSetData}`);
+		return null;
+	}
+
+	/**
+	 * Extract set number from scraper-specific data format
+	 * Should be implemented by each scraper based on their API response format
+	 * @param scrapedData - The raw data from the scraper's API
+	 * @returns Set number or null if cannot be parsed
+	 */
+	protected abstract getSetNumberFromScrapedData(scrapedData: BaseScrapedData): number | null;
+
+	/**
+	 * Get TFT set number with fallback chain:
+	 * 1. AssetManager version (most reliable)
+	 * 2. Scraper-specific data extraction
+	 * 3. Return null if all methods fail
+	 */
+	protected getTFTSetNumber(scrapedData?: BaseScrapedData): number | null {
+		// Try AssetManager first (most reliable)
+		const version = this.assetManager.getCurrentVersion();
+		if (version) {
+			return detectTFTSetNumber(version);
+		}
+
+		// Fallback to scraper-specific extraction
+		if (scrapedData) {
+			const setNumber = this.getSetNumberFromScrapedData(scrapedData);
+			if (setNumber) {
+				console.info(`[${this.sourceName}] Using set number ${setNumber} from scraper data`);
+				return setNumber;
+			}
+		}
+
+		console.warn(`[${this.sourceName}] Could not determine set number from any source`);
+		return null;
+	}
 
 	/**
 	 * Transform scraped data to our internal CompositionRecommendation format
@@ -67,16 +150,16 @@ export abstract class BaseScraper {
 			units: {
 				early: scraped.units.early.map(unit => ({
 					name: unit.name,
-					stars: this.validateStars(unit.stars),
+					stars: 1,
+					items: [undefined, undefined, undefined], // Items are not relevant on early units
 					status: 'missing' as const, // Default status, will be updated by scoring engine
-					items: this.transformItems(unit.items || []),
 				})),
 				late: scraped.units.late.map(unit => ({
 					name: unit.name,
 					stars: this.validateStars(unit.stars),
 					status: 'missing' as const, // Default status, will be updated by scoring engine
 					position: unit.position,
-					items: this.transformItems(unit.items || []),
+					items: this.transformItemsToCompItem(unit.items || [undefined, undefined, undefined]),
 				})),
 			},
 			traits: scraped.traits,
@@ -117,8 +200,8 @@ export abstract class BaseScraper {
 
 		const normalized = playstyle.toLowerCase().trim();
 
-		// Direct mappings
-		const mappings: Record<string, string> = {
+		// Direct mappings with strict typing
+		const mappings = {
 			'4-cost fast 8': '4-cost Fast 8',
 			'fast 8': '4-cost Fast 8',
 			reroll: 'Reroll',
@@ -130,15 +213,15 @@ export abstract class BaseScraper {
 			standard: 'Standard',
 			flex: 'Flex',
 			flexible: 'Flex',
-		};
+		} as const;
 
-		return mappings[normalized] || 'Standard';
+		return mappings[normalized as keyof typeof mappings] || 'Standard';
 	}
 
 	/**
 	 * Validate and normalize star levels
 	 */
-	private validateStars(stars: number): 1 | 2 | 3 | 4 {
+	protected validateStars(stars: number): 1 | 2 | 3 | 4 {
 		if (stars >= 1 && stars <= 4) {
 			return stars as 1 | 2 | 3 | 4;
 		}
@@ -146,21 +229,67 @@ export abstract class BaseScraper {
 	}
 
 	/**
-	 * Transform item arrays to our tuple format with CompItem structure
+	 * Pass through items as they're already in the correct CompItem format
 	 */
-	private transformItems(items: string[]): ScrapedItemsTuple {
-		const maxItems = 3;
-		const transformedItems = items.slice(0, maxItems).map(itemName => ({
-			name: itemName,
-			status: 'missing' as const, // Default status, will be updated by scoring engine
-		}));
+	private transformItemsToCompItem(items: ScrapedItemsTuple): [CompItem?, CompItem?, CompItem?] {
+		return items;
+	}
 
-		// Pad with undefined to match tuple type
-		while (transformedItems.length < maxItems) {
-			transformedItems.push(undefined);
+	/**
+	 * Make HTTP request with JSON parsing that returns undefined on parse failure
+	 */
+	protected async makeAPIRequest<T = unknown>(
+		endpoint: string,
+		options?: {
+			method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+			body?: string;
+			timeout?: number;
 		}
+	): Promise<T | undefined> {
+		const url = `${this.baseUrl}${endpoint}`;
+		const { method = 'GET', body, timeout = 10000 } = options || {};
 
-		return transformedItems as ScrapedItemsTuple;
+		const controller = new AbortController();
+		const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+		try {
+			const response = await fetch(url, {
+				method,
+				headers: {
+					'User-Agent': 'TFT-Advisor/1.0',
+					Accept: 'application/json',
+					'Content-Type': 'application/json',
+				},
+				body,
+				signal: controller.signal,
+			});
+
+			clearTimeout(timeoutId);
+
+			if (!response.ok) {
+				throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+			}
+
+			try {
+				const data = await response.json();
+				return data as T;
+			} catch (parseError) {
+				// JSON parsing failed but request was successful - return undefined
+				console.warn(`[${this.sourceName}] Failed to parse JSON response from ${url}:`, parseError);
+				return undefined;
+			}
+		} catch (error) {
+			clearTimeout(timeoutId);
+
+			if (error instanceof Error) {
+				if (error.name === 'AbortError') {
+					throw new Error(`Request timeout after ${timeout}ms`);
+				}
+				throw error;
+			}
+
+			throw new Error('Unknown error occurred during API request');
+		}
 	}
 
 	/**
@@ -177,20 +306,5 @@ export abstract class BaseScraper {
 			timestamp: new Date(),
 			source: this.sourceName,
 		};
-	}
-
-	/**
-	 * Validate scraped composition data
-	 */
-	protected validateComposition(composition: unknown): composition is ScrapedComposition {
-		return (
-			composition &&
-			typeof composition.id === 'string' &&
-			typeof composition.name === 'string' &&
-			composition.units &&
-			Array.isArray(composition.units.early) &&
-			Array.isArray(composition.units.late) &&
-			Array.isArray(composition.traits)
-		);
 	}
 }

@@ -50,7 +50,7 @@ export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
 			)}
 
 			{/* Item tier indicator */}
-			{item.depth > 1 && (
+			{item.depth && item.depth > 1 && (
 				<div className='absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full border border-white text-xs flex items-center justify-center font-bold'>
 					{item.depth}
 				</div>

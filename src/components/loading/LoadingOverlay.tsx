@@ -20,7 +20,6 @@ export function LoadingOverlay({
 }: LoadingOverlayProps) {
 	return (
 		<div className='fixed inset-0 bg-gray-900 flex items-center justify-center z-50'>
-			{/* Background Pattern */}
 			<div className='absolute inset-0 opacity-10'>
 				<div className='absolute inset-0 bg-gradient-to-br from-tft-gold/20 via-transparent to-blue-500/20' />
 				<div
@@ -32,9 +31,7 @@ export function LoadingOverlay({
 				/>
 			</div>
 
-			{/* Main Content */}
 			<div className='relative w-full max-w-md mx-auto px-6'>
-				{/* Logo/Branding */}
 				{showLogo && (
 					<div className='text-center mb-8'>
 						<div className='w-20 h-20 mx-auto mb-4 bg-gradient-to-br from-tft-gold to-yellow-500 rounded-full flex items-center justify-center shadow-lg'>
@@ -45,7 +42,6 @@ export function LoadingOverlay({
 					</div>
 				)}
 
-				{/* Loading Bar */}
 				<AssetLoadingBar
 					progress={progress}
 					error={error}
@@ -54,7 +50,6 @@ export function LoadingOverlay({
 					className='shadow-2xl'
 				/>
 
-				{/* Version Info */}
 				<div className='text-center mt-6 text-xs text-gray-500'>
 					{progress.stage === 'complete' ? (
 						<p>Ready to analyze team compositions</p>
@@ -63,8 +58,6 @@ export function LoadingOverlay({
 					)}
 				</div>
 			</div>
-
-			{/* Corner decorations */}
 			<div className='absolute top-0 left-0 w-32 h-32 opacity-20'>
 				<div
 					className='w-full h-full bg-gradient-to-br from-tft-gold via-transparent to-transparent'

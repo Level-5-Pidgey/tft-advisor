@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { apiService } from '../services/apiService';
 import type { CompositionRecommendation } from '../types/recommendation';
 import type { BoardState } from '../stores/boardState';
@@ -41,11 +41,8 @@ export function useRecommendations(
 	});
 
 	const [lastBoardState, setLastBoardState] = useState<BoardState | null>(null);
-	const [debounceTimer, setDebounceTimer] = useState<NodeJS.Timeout | null>(null);
+	const debounceTimer = useRef<NodeJS.Timeout | null>(null);
 
-	/**
-	 * Fetch recommendations from the API
-	 */
 	const fetchRecommendations = useCallback(
 		async (currentBoardState: BoardState) => {
 			try {
@@ -75,9 +72,6 @@ export function useRecommendations(
 		[maxResults, minScore]
 	);
 
-	/**
-	 * Retry the last failed request
-	 */
 	const retry = useCallback(() => {
 		if (lastBoardState) {
 			fetchRecommendations(lastBoardState);
@@ -86,20 +80,11 @@ export function useRecommendations(
 		}
 	}, [fetchRecommendations, lastBoardState, boardState]);
 
-	/**
-	 * Clear the current error
-	 */
 	const clearError = useCallback(() => {
 		setState(prev => ({ ...prev, error: null }));
 	}, []);
-
-	/**
-	 * Check if board state has meaningful changes that warrant a new request
-	 */
 	const hasMeaningfulChanges = useCallback((current: BoardState, previous: BoardState | null): boolean => {
 		if (!previous) return true;
-
-		// Check if items changed
 		const currentItemKeys = Object.keys(current.items);
 		const previousItemKeys = Object.keys(previous.items);
 
@@ -141,8 +126,8 @@ export function useRecommendations(
 		}
 
 		// Clear existing timer
-		if (debounceTimer) {
-			clearTimeout(debounceTimer);
+		if (debounceTimer.current) {
+			clearTimeout(debounceTimer.current);
 		}
 
 		// Set up debounced request
@@ -150,7 +135,7 @@ export function useRecommendations(
 			fetchRecommendations(boardState);
 		}, debounceMs);
 
-		setDebounceTimer(timer);
+		debounceTimer.current = timer;
 
 		// Cleanup
 		return () => {
@@ -158,14 +143,7 @@ export function useRecommendations(
 				clearTimeout(timer);
 			}
 		};
-	}, [
-		boardState,
-		autoRefresh,
-		debounceMs,
-		fetchRecommendations,
-		hasMeaningfulChanges,
-		lastBoardState,
-	]);
+	}, [boardState, autoRefresh, debounceMs, fetchRecommendations, hasMeaningfulChanges, lastBoardState]);
 
 	/**
 	 * Initial fetch effect
@@ -187,11 +165,11 @@ export function useRecommendations(
 	 */
 	useEffect(() => {
 		return () => {
-			if (debounceTimer) {
-				clearTimeout(debounceTimer);
+			if (debounceTimer.current) {
+				clearTimeout(debounceTimer.current);
 			}
 		};
-	}, [debounceTimer]);
+	}, []);
 
 	return {
 		// State

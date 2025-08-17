@@ -1,6 +1,7 @@
 import { ScraperManager, type AggregatedResult } from '../scrapers/ScraperManager';
 import type { ScrapedComposition, ScrapedItemsTuple } from '../scrapers/BaseScraper';
 import type { CompositionRecommendation } from '../../src/types/recommendation';
+import type { AssetManager } from '../../src/services/assetManager';
 
 export interface CompositionStats {
 	totalCompositions: number;
@@ -14,9 +15,12 @@ export class CompositionService {
 	private scraperManager: ScraperManager;
 	private isInitialized = false;
 
-	constructor() {
-		this.scraperManager = new ScraperManager({
-			enabledScrapers: ['metatft'], // Start with MetaTFT only
+	private assetManager: AssetManager;
+
+	constructor(assetManager: AssetManager) {
+		this.assetManager = assetManager;
+		this.scraperManager = new ScraperManager(assetManager, {
+			enabledScrapers: ['metatft'],
 			scrapeOnStartup: true,
 			retryAttempts: 3,
 			retryDelayMs: 1000,
@@ -109,16 +113,16 @@ export class CompositionService {
 				units: {
 					early: comp.units.early.map(unit => ({
 						name: unit.name,
-						stars: this.validateStars(unit.stars),
+						stars: 1, // Early game units are always 1 star
 						status: 'missing' as const, // Will be updated by recommendation engine
-						items: this.transformItems(unit.items || []),
+						items: [undefined, undefined, undefined], // Early game units don't have items
 					})),
 					late: comp.units.late.map(unit => ({
 						name: unit.name,
 						stars: this.validateStars(unit.stars),
 						status: 'missing' as const, // Will be updated by recommendation engine
 						position: unit.position,
-						items: this.transformItems(unit.items || []),
+						items: unit.items || [undefined, undefined, undefined], // Already in ScrapedItemsTuple format
 					})),
 				},
 				traits: comp.traits,

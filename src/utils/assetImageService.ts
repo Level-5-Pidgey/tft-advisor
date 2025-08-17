@@ -1,51 +1,40 @@
 // Asset image service that uses the TFT data to get proper image paths
 import type { TFTData } from '../types/tft';
 
-/**
- * Get the proper image URL for a champion
- */
+/** Get champion image URL from TFT data */
 export function getChampionImageUrl(championKey: string, tftData: TFTData): string | null {
 	const champion = tftData.champions[championKey];
 	if (!champion?.image?.full) {
 		return null;
 	}
 
-	// Use public assets path
 	const imageName = champion.image.full;
 	return `/assets/champions/${imageName}`;
 }
 
-/**
- * Get the proper image URL for an item
- */
+/** Get item image URL from TFT data */
 export function getItemImageUrl(itemKey: string, tftData: TFTData): string | null {
 	const item = tftData.items[itemKey];
 	if (!item?.image?.full) {
 		return null;
 	}
 
-	// Use public assets path
 	const imageName = item.image.full;
 	return `/assets/items/${imageName}`;
 }
 
-/**
- * Get the proper image URL for an augment
- */
+/** Get augment image URL from TFT data */
 export function getAugmentImageUrl(augmentKey: string, tftData: TFTData): string | null {
 	const augment = tftData.augments[augmentKey];
 	if (!augment?.image?.full) {
 		return null;
 	}
 
-	// Use public assets path
 	const imageName = augment.image.full;
 	return `/assets/augments/${imageName}`;
 }
 
-/**
- * Generic function to get any asset image URL
- */
+/** Generic asset image URL getter */
 export function getAssetImageUrl(
 	type: 'champions' | 'items' | 'augments',
 	key: string,

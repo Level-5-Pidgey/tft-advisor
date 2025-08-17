@@ -23,13 +23,12 @@ export class AssetManager {
 	private config: AssetManagerConfig;
 	private cache: AssetCache | null = null;
 
-	// Stage allocation percentages (total should be 100)
 	private readonly stageAllocations = {
-		connecting: { start: 0, range: 5 }, // 0-5%
-		downloading: { start: 5, range: 60 }, // 5-65%
-		extracting: { start: 65, range: 25 }, // 65-90%
-		processing: { start: 90, range: 10 }, // 90-100%
-		complete: { start: 100, range: 0 }, // 100%
+		connecting: { start: 0, range: 5 },
+		downloading: { start: 5, range: 60 },
+		extracting: { start: 65, range: 25 },
+		processing: { start: 90, range: 10 },
+		complete: { start: 100, range: 0 },
 	};
 
 	constructor(
@@ -61,9 +60,8 @@ export class AssetManager {
 				message: 'Initializing Asset Manager...',
 			});
 
-			// Create cache directory and cleanup old temp files
 			await FileUtils.ensureDirectory(this.config.cacheDirectory);
-			await FileUtils.cleanupTempDirectories(24); // Cleanup temp dirs older than 24 hours
+			await FileUtils.cleanupTempDirectories(24);
 
 			// Try to load existing cache first
 			const existingCache = await this.organizer.loadCachedAssets();
@@ -71,16 +69,13 @@ export class AssetManager {
 			if (existingCache && (await this.organizer.validateCache(existingCache))) {
 				console.info(`Found cached assets for version ${existingCache.version}`);
 
-				// Check if cached version is current
 				try {
 					const currentVersion = await this.versionChecker.getCurrentVersion();
 
 					if (existingCache.version === currentVersion) {
-						// Cache is current, use it
 						this.cache = existingCache;
 						console.info(`Cache is up-to-date (version ${currentVersion}), using cached assets`);
 
-						// Update version info to mark as latest
 						await this.versionChecker.saveCachedVersion(currentVersion, true);
 
 						return {
@@ -92,14 +87,10 @@ export class AssetManager {
 						console.info(
 							`Cache version ${existingCache.version} is outdated, current version is ${currentVersion}`
 						);
-						// Fall through to download new assets
 					}
 				} catch (error) {
 					console.warn('Failed to check current version, using cached assets as fallback:', error);
-					// Use cached assets as fallback if we can't check current version
 					this.cache = existingCache;
-
-					// Check for updates in background (don't block initialization)
 					this.checkForUpdatesBackground();
 
 					return {
@@ -111,12 +102,10 @@ export class AssetManager {
 				}
 			}
 
-			// No valid cache, need to download
 			return await this.updateAssets();
 		} catch (error) {
 			console.error('Failed to initialize Asset Manager:', error);
 
-			// Try to use any existing cache as fallback
 			const fallbackCache = await this.organizer.loadCachedAssets();
 			if (fallbackCache) {
 				this.cache = fallbackCache;
@@ -144,7 +133,6 @@ export class AssetManager {
 		let tempDir: string | null = null;
 
 		try {
-			// Get current version first to avoid duplicate API calls
 			const currentVersion = await this.versionChecker.getCurrentVersion();
 			console.log(`Current version from Riot API: ${currentVersion}`);
 

@@ -7,26 +7,38 @@ import { RecommendationEngine } from './services/RecommendationEngine';
 
 const app = new Hono();
 
-// Enable CORS for frontend
 app.use(
 	'*',
 	cors({
-		origin: 'http://localhost:5173', // Vite dev server
+		origin: 'http://localhost:5173',
 		credentials: true,
 	})
 );
 
-// Initialize asset manager with the default configuration
 const assetManager = new AssetManager();
+const compositionService = new CompositionService(assetManager);
+let recommendationEngine: RecommendationEngine | null = null;
+const getRecommendationEngine = async (): Promise<RecommendationEngine> => {
+	if (!recommendationEngine) {
+		try {
+			if (!assetManager.isInitialized()) {
+				await assetManager.initialize();
+			}
 
-// Initialize composition service and recommendation engine
-const compositionService = new CompositionService();
-const recommendationEngine = new RecommendationEngine(compositionService);
+			const assetData = await assetManager.getAssets();
+			recommendationEngine = new RecommendationEngine(compositionService, assetData);
+		} catch (error) {
+			console.warn(
+				'[Server] Failed to initialize recommendation engine with asset data, falling back to basic engine:',
+				error
+			);
+			recommendationEngine = new RecommendationEngine(compositionService);
+		}
+	}
+	return recommendationEngine;
+};
 
-// Track if an asset update is currently in progress
 let isUpdating = false;
-
-// Asset status endpoint
 app.get('/api/assets/status', async c => {
 	try {
 		const stats = await assetManager.getAssetStats();
@@ -74,6 +86,9 @@ app.post('/api/assets/update', async c => {
 		const result = await assetManager.updateAssets(true);
 
 		if (result.success) {
+			// Reset recommendation engine to reinitialize with new assets
+			recommendationEngine = null;
+
 			return c.json({
 				success: true,
 				version: result.version,
@@ -425,8 +440,9 @@ app.post('/api/recommendations', async c => {
 			return c.json({ error: 'Composition service not ready' }, 503);
 		}
 
-		// Get recommendations
-		const recommendations = await recommendationEngine.getRecommendations(boardState, maxResults, minScore);
+		// Get recommendations using lazy-initialized engine
+		const engine = await getRecommendationEngine();
+		const recommendations = await engine.getRecommendations(boardState, maxResults, minScore);
 
 		return c.json({
 			success: true,

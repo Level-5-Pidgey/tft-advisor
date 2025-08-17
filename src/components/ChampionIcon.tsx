@@ -78,12 +78,9 @@ export function ChampionIcon({
 				</div>
 			)}
 
-			{/* Cost indicator */}
 			<div className='absolute -top-1 -left-1 w-4 h-4 bg-gray-800 text-white rounded-full text-xs flex items-center justify-center font-bold'>
 				{champion.cost}
 			</div>
-
-			{/* Traits preview */}
 			{champion.traits.length > 0 && (
 				<div className='absolute inset-x-0 -bottom-6 bg-black bg-opacity-75 text-white text-xs px-1 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity z-10'>
 					{champion.traits.slice(0, 2).join(', ')}

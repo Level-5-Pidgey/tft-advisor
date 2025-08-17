@@ -1,5 +1,6 @@
-import { MetaTFTScraper } from './MetaTFTScraper';
+import { MetaTFTScraper } from './metatft/MetaTFTScraper';
 import type { BaseScraper, ScrapedComposition, ScraperResult } from './BaseScraper';
+import type { AssetManager } from '../../src/services/assetManager';
 
 export interface ScraperManagerConfig {
 	enabledScrapers: string[];
@@ -26,7 +27,10 @@ export class ScraperManager {
 	private isScrapingInProgress = false;
 	private config: ScraperManagerConfig;
 
-	constructor(config: Partial<ScraperManagerConfig> = {}) {
+	private assetManager: AssetManager;
+
+	constructor(assetManager: AssetManager, config: Partial<ScraperManagerConfig> = {}) {
+		this.assetManager = assetManager;
 		this.config = {
 			enabledScrapers: ['metatft'],
 			scrapeOnStartup: true,
@@ -43,11 +47,11 @@ export class ScraperManager {
 	 */
 	private initializeScrapers(): void {
 		// Register available scrapers
-		this.scrapers.set('metatft', new MetaTFTScraper());
+		this.scrapers.set('metatft', new MetaTFTScraper(this.assetManager));
 
 		// TODO: Add more scrapers here as they're implemented
-		// this.scrapers.set('tactics.tools', new TacticsToolsScraper());
-		// this.scrapers.set('tftacademy', new TFTAcademyScraper());
+		// this.scrapers.set('tactics.tools', new TacticsToolsScraper(this.assetManager));
+		// this.scrapers.set('tftacademy', new TFTAcademyScraper(this.assetManager));
 
 		console.log(`[ScraperManager] Initialized ${this.scrapers.size} scrapers:`, Array.from(this.scrapers.keys()));
 	}
@@ -260,8 +264,8 @@ export class ScraperManager {
 		score += comp.units.early.length;
 		score += comp.units.late.length;
 
-		// Items on units
-		for (const unit of [...comp.units.early, ...comp.units.late]) {
+		// Items on units (only late game units have items)
+		for (const unit of comp.units.late) {
 			if (unit.items && unit.items.length > 0) score += unit.items.length;
 		}
 

@@ -50,12 +50,10 @@ function AppContent() {
 	if (assets) {
 		return (
 			<div className='h-screen bg-gray-900 text-white flex flex-col'>
-				{/* Header */}
 				<header className='bg-gray-800 border-b border-gray-600 p-4 flex-shrink-0'>
 					<div className='max-w-7xl mx-auto flex items-center justify-between gap-6'>
 						<h1 className='text-2xl font-bold text-tft-gold flex-shrink-0'>TFT Comp Planner</h1>
 
-						{/* Search Bar in Header */}
 						<HeaderSearch data={assets} />
 
 						<div className='flex items-center gap-4 flex-shrink-0'>
@@ -72,20 +70,15 @@ function AppContent() {
 					</div>
 				</header>
 
-				{/* Main Content */}
 				<main className='flex-1 p-6 overflow-hidden'>
 					<div className='flex gap-6 h-full'>
-						{/* Left Panel - Board State Input */}
 						<div className='w-2/3 bg-gray-800 rounded-lg border border-gray-600'>
 							<BoardStateInput data={assets} />
 						</div>
 
-						{/* Right Panel - Recommendations */}
 						<Recommendations />
 					</div>
 				</main>
-
-				{/* Minimal Loading Bar */}
 				{loading && loadingMode === 'minimal' && progress && (
 					<AssetLoadingBar
 						progress={progress}

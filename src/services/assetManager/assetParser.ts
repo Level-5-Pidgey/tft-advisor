@@ -611,9 +611,7 @@ export class AssetParser {
 		}
 	}
 
-	/**
-	 * Merge MetaTFT composition data into Riot items
-	 */
+	/** Merge MetaTFT composition data into Riot items */
 	private mergeCompositionData(
 		riotItems: Record<string, TFTItem>,
 		metaCompositions: Record<string, string[]>

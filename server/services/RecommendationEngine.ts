@@ -1,6 +1,7 @@
 import type { BoardState } from '../../src/stores/boardState';
 import type { CompositionRecommendation, CompItem } from '../../src/types/recommendation';
 import type { ScrapedComposition } from '../scrapers/BaseScraper';
+import type { TFTData } from '../../src/types/tft';
 import { CompositionService } from './CompositionService';
 
 export interface ScoringConfig {
@@ -8,12 +9,15 @@ export interface ScoringConfig {
 		exactMatch: number; // Points for having the exact item
 		componentMatch: number; // Points for having components to build the item
 		wrongDamageType: number; // Penalty for wrong damage type items
+		missingRadiantPenalty: number; // Heavy penalty for missing radiant items
+		missingArtifactPenalty: number; // Heavy penalty for missing artifact items
 	};
 	unitMatch: {
 		coreUnit: number; // Points for having core units
 		flexibleUnit: number; // Points for having flexible units
 		starBonus: number; // Additional points per star level
 		missingPenalty: number; // Penalty for missing core units
+		earlyGameBonus: number; // Small bonus for having early game units
 	};
 	augmentMatch: {
 		directMatch: number; // Points for augment directly supporting comp
@@ -30,14 +34,17 @@ export interface ScoringConfig {
 const DEFAULT_SCORING_CONFIG: ScoringConfig = {
 	itemMatch: {
 		exactMatch: 2,
-		componentMatch: 1,
+		componentMatch: 1.5,
 		wrongDamageType: -1,
+		missingRadiantPenalty: -5,
+		missingArtifactPenalty: -5,
 	},
 	unitMatch: {
 		coreUnit: 2,
 		flexibleUnit: 1,
 		starBonus: 0.5,
 		missingPenalty: -1,
+		earlyGameBonus: 0.3,
 	},
 	augmentMatch: {
 		directMatch: 3,
@@ -45,8 +52,8 @@ const DEFAULT_SCORING_CONFIG: ScoringConfig = {
 		antiSynergy: -2,
 	},
 	weights: {
-		items: 1.0,
-		units: 1.5, // Units are more important than items
+		items: 1.5,
+		units: 1.0,
 		augments: 1.2,
 	},
 };
@@ -74,29 +81,29 @@ export interface ScoringResult {
 export class RecommendationEngine {
 	private compositionService: CompositionService;
 	private config: ScoringConfig;
+	private assetData: TFTData | null;
 
-	constructor(compositionService: CompositionService, config: Partial<ScoringConfig> = {}) {
+	constructor(
+		compositionService: CompositionService,
+		assetData: TFTData | null = null,
+		config: Partial<ScoringConfig> = {}
+	) {
 		this.compositionService = compositionService;
+		this.assetData = assetData;
 		this.config = { ...DEFAULT_SCORING_CONFIG, ...config };
 	}
 
-	/**
-	 * Get personalized recommendations based on player's current board state
-	 */
 	async getRecommendations(
 		boardState: BoardState,
 		maxResults: number = 5,
 		minScore: number = 0
 	): Promise<CompositionRecommendation[]> {
-		// Get all available compositions
 		const compositions = this.compositionService.getAllCompositions();
 
 		if (compositions.length === 0) {
 			console.warn('[RecommendationEngine] No compositions available');
 			return [];
 		}
-
-		// Score each composition against the board state
 		const scoredCompositions: Array<{
 			composition: ScrapedComposition;
 			scoringResult: ScoringResult;
@@ -110,13 +117,9 @@ export class RecommendationEngine {
 			}
 		}
 
-		// Sort by score (highest first)
 		scoredCompositions.sort((a, b) => b.scoringResult.totalScore - a.scoringResult.totalScore);
 
-		// Take top results
 		const topCompositions = scoredCompositions.slice(0, maxResults);
-
-		// Transform to recommendation format with updated unit/item statuses
 		const recommendations: CompositionRecommendation[] = [];
 
 		for (const { composition, scoringResult } of topCompositions) {
@@ -127,9 +130,6 @@ export class RecommendationEngine {
 		return recommendations;
 	}
 
-	/**
-	 * Score a single composition against the player's board state
-	 */
 	private scoreComposition(composition: ScrapedComposition, boardState: BoardState): ScoringResult {
 		const itemScore = this.scoreItems(composition, boardState);
 		const unitScore = this.scoreUnits(composition, boardState);
@@ -173,12 +173,16 @@ export class RecommendationEngine {
 			[];
 
 		// Collect all items needed from the composition
-		const allUnits = [...composition.units.early, ...composition.units.late];
+		const allUnits = [...composition.units.late];
 		const itemsNeeded: string[] = [];
 
 		for (const unit of allUnits) {
 			if (unit.items) {
-				itemsNeeded.push(...unit.items);
+				// Extract item names from CompItem objects, filtering out undefined items
+				const itemNames = unit.items
+					.filter((item): item is CompItem => item !== undefined)
+					.map(item => item.name);
+				itemsNeeded.push(...itemNames);
 			}
 		}
 
@@ -194,6 +198,41 @@ export class RecommendationEngine {
 		}
 
 		return { score: totalScore, matches };
+	}
+
+	/**
+	 * Check if player has enough components to build a specific item
+	 */
+	private canBuildItemFromComponents(itemName: string, boardState: BoardState): boolean {
+		if (!this.assetData) {
+			return false;
+		}
+
+		// Find the item in asset data by name
+		const item = Object.values(this.assetData.items).find(item => item.name === itemName || item.id === itemName);
+
+		if (!item || !item.composition || item.composition.length === 0) {
+			return false;
+		}
+
+		// Check if player has all required components
+		for (const componentId of item.composition) {
+			// Find component by ID or name
+			const component = Object.values(this.assetData.items).find(
+				comp => comp.id === componentId || comp.name === componentId
+			);
+
+			if (!component) {
+				continue; // Skip unknown components
+			}
+
+			const playerComponentCount = boardState.items[component.name] || 0;
+			if (playerComponentCount === 0) {
+				return false; // Missing required component
+			}
+		}
+
+		return true; // Player has all required components
 	}
 
 	/**
@@ -215,12 +254,33 @@ export class RecommendationEngine {
 			};
 		}
 
-		// TODO: Check if player has components to build the item
-		// This would require access to item composition data from the asset manager
-		// For MVP, we'll skip component checking and mark everything else as missing
+		// Check item type for special handling
+		const itemType = this.isSpecialItem(itemName);
+
+		// Radiant, Artifact, and Ornn items cannot be built from components
+		if (itemType === 'radiant' || itemType === 'artifact' || itemType === 'ornn') {
+			// Apply heavy penalty for missing special items
+			const penalty =
+				itemType === 'radiant'
+					? this.config.itemMatch.missingRadiantPenalty
+					: this.config.itemMatch.missingArtifactPenalty; // Use artifact penalty for both artifact and ornn items
+
+			return {
+				score: penalty,
+				status: 'missing',
+			};
+		}
+
+		// For normal items, check if player has components to build it
+		if (this.canBuildItemFromComponents(itemName, boardState)) {
+			return {
+				score: this.config.itemMatch.componentMatch,
+				status: 'has_components',
+			};
+		}
 
 		return {
-			score: 0, // No penalty for missing items in MVP
+			score: -0.5, // Small penalty for missing normal items
 			status: 'missing',
 		};
 	}
@@ -240,9 +300,22 @@ export class RecommendationEngine {
 
 		// Focus on late game units for scoring (they're more important)
 		const lateGameUnits = composition.units.late;
+		const earlyGameUnits = composition.units.early;
 
 		for (const unit of lateGameUnits) {
 			const unitScore = this.scoreIndividualUnit(unit, boardState);
+			totalScore += unitScore.score;
+			matches.push({
+				unitName: unit.name,
+				status: unitScore.status,
+				score: unitScore.score,
+			});
+		}
+
+		// Add small bonus for early game units
+		for (const unit of earlyGameUnits) {
+			const unitWithStars = { ...unit, stars: 1 as const }; // Early game units default to 1 star
+			const unitScore = this.scoreIndividualUnit(unitWithStars, boardState, this.config.unitMatch.earlyGameBonus);
 			totalScore += unitScore.score;
 			matches.push({
 				unitName: unit.name,
@@ -259,7 +332,8 @@ export class RecommendationEngine {
 	 */
 	private scoreIndividualUnit(
 		unit: { name: string; stars: number },
-		boardState: BoardState
+		boardState: BoardState,
+		baseScore?: number
 	): {
 		score: number;
 		status: 'owned' | 'missing' | 'upgradable';
@@ -274,8 +348,8 @@ export class RecommendationEngine {
 			};
 		}
 
-		// Player has the unit
-		let score = this.config.unitMatch.coreUnit;
+		// Player has the unit - use provided base score or default coreUnit score
+		let score = baseScore !== undefined ? baseScore : this.config.unitMatch.coreUnit;
 
 		// Bonus for star level
 		score += playerUnitStars * this.config.unitMatch.starBonus;
@@ -361,16 +435,21 @@ export class RecommendationEngine {
 			units: {
 				early: composition.units.early.map(unit => ({
 					name: unit.name,
-					stars: this.validateStars(unit.stars),
+					stars: 1,
 					status: unitStatusMap.get(unit.name) || 'missing',
-					items: this.transformItemsWithStatus(unit.items || [], itemStatusMap),
+					items: [],
 				})),
 				late: composition.units.late.map(unit => ({
 					name: unit.name,
 					stars: this.validateStars(unit.stars),
 					status: unitStatusMap.get(unit.name) || 'missing',
 					position: unit.position,
-					items: this.transformItemsWithStatus(unit.items || [], itemStatusMap),
+					items: this.transformItemsWithStatus(
+						unit.items
+							? unit.items.filter((item): item is CompItem => item !== undefined).map(item => item.name)
+							: [],
+						itemStatusMap
+					),
 				})),
 			},
 			traits: composition.traits,
@@ -439,5 +518,43 @@ export class RecommendationEngine {
 			return stars as 1 | 2 | 3 | 4;
 		}
 		return 1;
+	}
+
+	/**
+	 * Identify if an item is a special type (radiant, artifact, ornn)
+	 */
+	private isSpecialItem(itemName: string): 'radiant' | 'artifact' | 'ornn' | 'normal' {
+		// Check if item is radiant (contains "Radiant" in name)
+		if (itemName.includes('Radiant')) {
+			return 'radiant';
+		}
+
+		// Check if item is artifact using name patterns and asset data
+		if (itemName.includes('TFT_Item_Artifact_')) {
+			return 'artifact';
+		}
+
+		// Check asset data for artifact items that might not follow naming convention
+		if (this.assetData) {
+			const item = Object.values(this.assetData.items).find(
+				item => item.name === itemName || item.id === itemName
+			);
+			if (item?.id?.includes('Artifact')) {
+				return 'artifact';
+			}
+		}
+
+		// Check if item is Ornn item
+		if (
+			itemName.includes('Ornn') ||
+			(this.assetData &&
+				Object.values(this.assetData.items).find(
+					item => (item.name === itemName || item.id === itemName) && item.id?.includes('Ornn')
+				))
+		) {
+			return 'ornn';
+		}
+
+		return 'normal';
 	}
 }

@@ -21,7 +21,7 @@ function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
 	if (!item || count <= 0) {
 		return null;
 	}
-	
+
 	// Ensure count is always at least 1 for display purposes
 	const displayCount = Math.max(1, count);
 
@@ -86,7 +86,9 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 	// Group items by type
 	const { components, completedItems, radiantItems } = useMemo(() => {
 		const components = ownedItemsList.filter(({ item }) => item.isComponent);
-		const completedItems = ownedItemsList.filter(({ item }) => item.isCompleted && !item.name.toLowerCase().includes('radiant'));
+		const completedItems = ownedItemsList.filter(
+			({ item }) => item.isCompleted && !item.name.toLowerCase().includes('radiant')
+		);
 		const radiantItems = ownedItemsList.filter(({ item }) => item.name.toLowerCase().includes('radiant'));
 		return { components, completedItems, radiantItems };
 	}, [ownedItemsList]);
