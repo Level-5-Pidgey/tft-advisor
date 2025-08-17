@@ -1,15 +1,15 @@
-import {
+import type {
 	AssetCache,
 	AssetManagerConfig,
 	AssetUpdateResult,
 	DownloadProgress,
-	AssetManagerError,
 	TFTData,
 	TFTItem,
 	TFTChampion,
 	TFTTrait,
 	TFTAugment,
 } from '../../types/tft';
+import { AssetManagerError } from '../../types/tft';
 import { FileUtils } from '../../utils/fileUtils';
 import { VersionChecker } from './versionChecker';
 import { AssetDownloader } from './assetDownloader';
@@ -31,10 +31,10 @@ export class AssetManager {
 		complete: { start: 100, range: 0 },
 	};
 
-	constructor(
-		config: Partial<AssetManagerConfig> = {},
-		private onProgress?: (progress: DownloadProgress) => void
-	) {
+	private onProgress?: (progress: DownloadProgress) => void;
+
+	constructor(config: Partial<AssetManagerConfig> = {}, onProgress?: (progress: DownloadProgress) => void) {
+		this.onProgress = onProgress;
 		this.config = {
 			cacheDirectory: FileUtils.joinPath(process.cwd(), 'public', 'assets'),
 			versionsUrl: 'https://ddragon.leagueoflegends.com/api/versions.json',
@@ -325,7 +325,18 @@ export class AssetManager {
 			await this.initialize();
 		}
 
-		return this.cache?.imagePaths[type]?.[id] || null;
+		// Try the direct ID first
+		let imagePath = this.cache?.imagePaths[type]?.[id] || null;
+
+		// If not found and this looks like a full path, try extracting just the ID
+		if (!imagePath && id.includes('/')) {
+			const extractedId = id.split('/').pop(); // Get the last part after the final slash
+			if (extractedId) {
+				imagePath = this.cache?.imagePaths[type]?.[extractedId] || null;
+			}
+		}
+
+		return imagePath;
 	}
 
 	async getAssetStats(): Promise<{

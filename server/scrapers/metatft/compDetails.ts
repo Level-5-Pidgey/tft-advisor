@@ -9,6 +9,13 @@ export interface MetaTftCompDetails {
 		final_levels: LevellingData[];
 		/** Early game unit combinations by level */
 		early_options: EarlyOptionsDictionary;
+
+		/**
+		 * Statistics for where players move their units.
+		 * MetaTFT uses a string to represent cell positions (rather than x/y coordinates)
+		 * Cell_1 represents the bottom left cell, moving left to right, then up each row with cell_28 being the top right cell.
+		 */
+		positioning: MetaTftPositioning;
 	};
 	/** TFT set identifier */
 	tft_set: string;
@@ -64,4 +71,18 @@ export interface EarlyOption extends PlacementData {
 	level: number;
 	/** Win rate percentage for this early game combination */
 	win: number;
+}
+
+export interface MetaTftPositioning {
+	/** Per-unit positioning data */
+	units: {
+		[unit: string]: {
+			unit: string;
+			positions: PositionData[];
+		};
+	};
+}
+
+export interface PositionData extends CountedData {
+	cell: string;
 }

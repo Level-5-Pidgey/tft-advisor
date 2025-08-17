@@ -10,7 +10,7 @@ import type {
 } from '../BaseScraper';
 import type { ClusterDetails, MetaTftCompsData, MetaTftCompName } from './compData';
 import type { AssetManager } from '../../../src/services/assetManager';
-import type { MetaTftCompDetails, EarlyOption, EarlyOptionsDictionary } from './compDetails';
+import type { MetaTftCompDetails, EarlyOption, EarlyOptionsDictionary, MetaTftPositioning } from './compDetails';
 
 export class MetaTFTScraper extends BaseScraper {
 	protected readonly sourceName = 'MetaTFT';
@@ -119,7 +119,7 @@ export class MetaTFTScraper extends BaseScraper {
 	 * Converts comma-separated string like "TFT15_OldMentor_4, TFT15_Duelist_3" into [{name: "TFT15_OldMentor", level: 4}, ...]
 	 */
 	private parseTraitsFromString(traitsString: string): Traits {
-		if (!traitsString || typeof traitsString !== 'string') {
+		if (!traitsString) {
 			console.warn(`[${this.sourceName}] Invalid traits string provided:`, traitsString);
 			return [];
 		}
@@ -204,13 +204,10 @@ export class MetaTFTScraper extends BaseScraper {
 
 		// Find the option with the best (lowest) average placement
 		const bestOption = targetEntry.options.reduce((best, current) => {
-			if (typeof current.avg !== 'number' || typeof best.avg !== 'number') {
-				return best; // Keep best if data is invalid
-			}
 			return current.avg < best.avg ? current : best;
 		});
 
-		if (!bestOption?.unit_list || typeof bestOption.unit_list !== 'string') {
+		if (!bestOption?.unit_list) {
 			console.warn(`[${this.sourceName}] Invalid unit list in early option:`, bestOption);
 			return [];
 		}
@@ -246,9 +243,10 @@ export class MetaTFTScraper extends BaseScraper {
 	/**
 	 * Parse ClusterDetails to generate endgame units with star levels and item builds
 	 * @param clusterDetails The cluster data containing units, stars, and builds
+	 * @param positioning Positioning statistics for this composition.
 	 * @returns Array of EndgameScrapedUnit with proper star levels and items
 	 */
-	private getEndgameUnits(clusterDetails: ClusterDetails): EndgameScrapedUnit[] {
+	private getEndgameUnits(clusterDetails: ClusterDetails, positioning?: MetaTftPositioning): EndgameScrapedUnit[] {
 		// Parse units_string into array of unit names
 		const coreUnits = clusterDetails.units_string
 			.split(',')
@@ -259,24 +257,127 @@ export class MetaTFTScraper extends BaseScraper {
 			return [];
 		}
 
+		// Remove duplicates while preserving order
+		const uniqueUnits = [...new Set(coreUnits)];
+
 		// Create a Set of 3-star units for quick lookup
 		const threeStarUnits = new Set(clusterDetails.stars);
 
 		// Create a map of unit builds for quick lookup
 		// Only include builds for units that are in the core composition
-		const coreUnitsSet = new Set(coreUnits);
+		const uniqueUnitsSet = new Set(uniqueUnits);
 		const unitBuilds = new Map(
 			clusterDetails.builds
-				.filter(build => coreUnitsSet.has(build.unit))
+				.filter(build => uniqueUnitsSet.has(build.unit))
 				.map(build => [build.unit, build.buildName])
 		);
 
-		// Map each core unit to EndgameScrapedUnit
-		return coreUnits.map(unitName => ({
+		// Assign positions to units based on positioning data
+		const unitPositions = this.assignUnitPositions(uniqueUnits, positioning);
+
+		// Map each unique core unit to EndgameScrapedUnit
+		return uniqueUnits.map(unitName => ({
 			name: unitName,
 			stars: threeStarUnits.has(unitName) ? 3 : 2,
 			items: this.createItemsTuple(unitBuilds.get(unitName)),
+			position: unitPositions.get(unitName),
 		}));
+	}
+
+	/**
+	 * Convert MetaTFT cell string (e.g., "cell_1") to x/y coordinates
+	 * TFT board is 7x4 grid: cell_1 = front-left (0,0), cell_28 = back-right (6,3)
+	 * MetaTFT counts from front to back, but we need to flip Y for proper TFT positioning
+	 * @param cell Cell string in format "cell_#"
+	 * @returns Position coordinates or null if invalid
+	 */
+	private cellToPosition(cell: string): { x: number; y: number } | null {
+		// Extract number from cell string (e.g., "cell_15" -> 15)
+		const match = cell.match(/^cell_(\d+)$/);
+		if (!match) {
+			return null;
+		}
+
+		const cellNumber = parseInt(match[1], 10);
+
+		// Validate cell number is within valid range (1-28)
+		if (cellNumber < 1 || cellNumber > 28) {
+			return null;
+		}
+
+		// Convert to 0-based index
+		const index = cellNumber - 1;
+
+		// Calculate x/y coordinates (7 columns, 4 rows)
+		const x = index % 7;
+		const rawY = Math.floor(index / 7);
+
+		// Flip Y coordinate: front row (rawY=0) becomes y=0, back row (rawY=3) becomes y=3
+		// But MetaTFT seems to count cell_1 as front-left, so we need to invert
+		const y = 3 - rawY;
+
+		return { x, y };
+	}
+
+	/**
+	 * Assign positions to units based on MetaTFT positioning data
+	 * Handles conflicts by using most frequent positions first
+	 * @param units Array of unit names
+	 * @param positioning MetaTFT positioning data
+	 * @returns Map of unit names to their assigned positions
+	 */
+	private assignUnitPositions(
+		units: string[],
+		positioning?: MetaTftPositioning
+	): Map<string, { x: number; y: number }> {
+		const unitPositions = new Map<string, { x: number; y: number }>();
+		const occupiedPositions = new Set<string>();
+
+		// Early return if no positioning data is available
+		if (!positioning || typeof positioning !== 'object' || !positioning.units) {
+			return unitPositions;
+		}
+
+		// Process each unit
+		for (const unitName of units) {
+			const unitData = positioning.units[unitName];
+
+			// Skip if no positioning data for this unit
+			if (
+				!unitData ||
+				!unitData.positions ||
+				!Array.isArray(unitData.positions) ||
+				unitData.positions.length === 0
+			) {
+				continue;
+			}
+
+			// Get all position options for this unit, sorted by count (most frequent first)
+			const positionOptions: Array<{ position: { x: number; y: number }; count: number }> = [];
+
+			for (const posData of unitData.positions) {
+				const pos = this.cellToPosition(posData.cell);
+				if (pos) {
+					positionOptions.push({ position: pos, count: posData.count });
+				}
+			}
+
+			// Sort by count (highest first)
+			positionOptions.sort((a, b) => b.count - a.count);
+
+			// Find first available position
+			for (const option of positionOptions) {
+				const posKey = `${option.position.x},${option.position.y}`;
+
+				if (!occupiedPositions.has(posKey)) {
+					unitPositions.set(unitName, option.position);
+					occupiedPositions.add(posKey);
+					break;
+				}
+			}
+		}
+
+		return unitPositions;
 	}
 
 	/**
@@ -345,7 +446,6 @@ export class MetaTFTScraper extends BaseScraper {
 				typeof typedData.results.data === 'object' &&
 				typedData.results.data.cluster_details &&
 				typeof typedData.results.data.cluster_details === 'object' &&
-				typeof typedData.results.data.cluster_id === 'number' &&
 				typeof typedData.cluster_id === 'number'
 		);
 	}
@@ -375,7 +475,7 @@ export class MetaTFTScraper extends BaseScraper {
 			traits: this.parseTraitsFromString(clusterDetails.traits_string || ''),
 			units: {
 				early: this.getEarlyGameUnits(compDetails?.results?.early_options, 5),
-				late: this.getEndgameUnits(clusterDetails),
+				late: this.getEndgameUnits(clusterDetails, compDetails?.results?.positioning),
 			},
 		};
 	}

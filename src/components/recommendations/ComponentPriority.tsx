@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAssetContext } from '../../hooks/useAssetContext';
-import { calculateComponentPriority, getComponentStatus } from './utils/componentPriority';
+import { calculateComponentPriority } from './utils/componentPriority';
 import type { CompositionRecommendation, CompUnit } from '../../types/recommendation';
 
 interface ComponentPriorityProps {
@@ -49,16 +49,12 @@ export function ComponentPriority({ composition, units, playerItems = {}, maxCom
 			<div className='flex items-center gap-2'>
 				{priorityComponents.map((componentId, index) => {
 					const componentData = assets.items[componentId];
-					const status = getComponentStatus(componentId, playerItems);
-					const isMissing = status === 'missing';
 
 					return (
 						<div key={componentId} className='flex items-center gap-2'>
 							{/* Component image */}
 							<div
-								className={`w-8 h-8 border border-gray-600 rounded bg-gray-800 overflow-hidden ${
-									isMissing ? 'filter grayscale' : ''
-								}`}
+								className='w-8 h-8 border border-gray-600 rounded bg-gray-800 overflow-hidden'
 								title={componentData?.name || componentId}
 							>
 								{componentData?.image?.full ? (

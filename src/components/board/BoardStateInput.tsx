@@ -1,8 +1,9 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { type TFTData } from '../../types/tft';
 import { OwnedItemsSection } from './OwnedItemsSection';
 import { OwnedChampionsSection } from './OwnedChampionsSection';
 import { OwnedAugmentsSection } from './OwnedAugmentsSection';
+import { ContestationTracker } from './ContestationTracker';
 import { useBoardState } from '../../stores/boardState';
 
 interface BoardStateInputProps {
@@ -11,10 +12,12 @@ interface BoardStateInputProps {
 }
 
 export const BoardStateInput = memo(({ data, className = '' }: BoardStateInputProps) => {
-	const { clearBoard, getItemTotal, getChampionCount, augments } = useBoardState();
+	const { clearBoard, getItemTotal, getChampionCount, getContestedUnitsCount, augments } = useBoardState();
+	const [showContestationTracker, setShowContestationTracker] = useState(false);
 
 	const totalAugments = augments.filter(augment => augment !== undefined).length;
-	const hasAnyItems = getItemTotal() > 0 || getChampionCount() > 0 || totalAugments > 0;
+	const contestedCount = getContestedUnitsCount();
+	const hasAnyItems = getItemTotal() > 0 || getChampionCount() > 0 || totalAugments > 0 || contestedCount > 0;
 
 	return (
 		<div className={`h-full flex flex-col ${className}`}>
@@ -34,7 +37,66 @@ export const BoardStateInput = memo(({ data, className = '' }: BoardStateInputPr
 					<OwnedItemsSection data={data} className='bg-transparent p-0' />
 				</div>
 
-				{/* Augments Section */}
+				<div>
+					<div className='flex items-center justify-between border-b border-gray-600 pb-2 mb-4'>
+						<div className='flex items-center gap-3'>
+							<h2 className='text-xl font-bold text-white'>Contested Units</h2>
+							{contestedCount > 0 && (
+								<span className='text-sm text-gray-400'>
+									{contestedCount} contested
+								</span>
+							)}
+						</div>
+						<button
+							onClick={() => setShowContestationTracker(!showContestationTracker)}
+							className='text-gray-400 hover:text-gray-300 transition-colors'
+						>
+							<div
+								className={`
+									text-gray-400 transition-transform duration-200
+									${showContestationTracker ? 'rotate-180' : 'rotate-0'}
+								`}
+							>
+								<svg width='20' height='20' viewBox='0 0 20 20' fill='currentColor' className='w-5 h-5'>
+									<path
+										fillRule='evenodd'
+										d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z'
+										clipRule='evenodd'
+									/>
+								</svg>
+							</div>
+						</button>
+					</div>
+
+					{showContestationTracker && <ContestationTracker data={data} className='bg-transparent p-0' />}
+
+					{!showContestationTracker && contestedCount > 0 && (
+						<div className='text-sm text-gray-400'>
+							{contestedCount} units marked as contested.{' '}
+							<button
+								onClick={() => setShowContestationTracker(true)}
+								className='text-blue-400 hover:text-blue-300 underline'
+							>
+								Show tracker
+							</button>{' '}
+							to manage.
+						</div>
+					)}
+
+					{!showContestationTracker && contestedCount === 0 && (
+						<div className='text-sm text-gray-500'>
+							Track which units other players have to get better recommendations.{' '}
+							<button
+								onClick={() => setShowContestationTracker(true)}
+								className='text-blue-400 hover:text-blue-300 underline'
+							>
+								Show tracker
+							</button>{' '}
+							to get started.
+						</div>
+					)}
+				</div>
+
 				<div>
 					<h2 className='text-xl font-bold text-white border-b border-gray-600 pb-2 mb-4'>Augments</h2>
 					<OwnedAugmentsSection data={data} className='bg-transparent p-0' />
@@ -56,6 +118,10 @@ export const BoardStateInput = memo(({ data, className = '' }: BoardStateInputPr
 						<div className='text-center'>
 							<div className='text-tft-gold font-bold'>{totalAugments}</div>
 							<div className='text-gray-400'>Augments</div>
+						</div>
+						<div className='text-center'>
+							<div className='text-orange-400 font-bold'>{contestedCount}</div>
+							<div className='text-gray-400'>Contested</div>
 						</div>
 					</div>
 

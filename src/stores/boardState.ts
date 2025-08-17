@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { produce } from 'immer';
 import type { ChampionStarLevel, OptionalChampionStarLevel } from '../types/champion';
+import type { ContestedUnits, ContestationLevel } from '../types/contestation';
 
 // Board state management for TFT composition input
 // Simplified interface focusing only on items, champions, and augments
@@ -28,6 +29,9 @@ export interface BoardState {
 
 	// Variable augment slots (typically 3, but can be up to 4)
 	augments: (string | undefined)[];
+
+	// Champion ID -> contestation level (how contested by other players)
+	contestedUnits: ContestedUnits;
 }
 
 export interface BoardStateActions {
@@ -35,6 +39,7 @@ export interface BoardStateActions {
 	addItem: (itemId: string) => void;
 	removeItem: (itemId: string) => void;
 	setItemCount: (itemId: string, count: number) => void;
+	craftItem: (componentIds: string[], targetItemId: string) => void;
 
 	// Champion management
 	setChampionStars: (championId: string, stars: OptionalChampionStarLevel) => void;
@@ -45,6 +50,13 @@ export interface BoardStateActions {
 	addAugmentSlot: () => void;
 	removeAugmentSlot: () => void;
 	clearAugments: () => void;
+
+	// Contestation management
+	setContestedUnit: (championId: string, level: ContestationLevel | undefined) => void;
+	cycleContestationLevel: (championId: string) => void;
+	reverseContestationLevel: (championId: string) => void;
+	setContestedUnitsFromPreset: (contestedUnits: ContestedUnits) => void;
+	clearContestedUnits: () => void;
 
 	// Utility actions
 	clearBoard: () => void;
@@ -58,6 +70,9 @@ export interface BoardStateSelectors {
 	getAugmentSlotCount: () => number;
 	hasAnyItems: () => boolean;
 	hasAnyChampions: () => boolean;
+	getContestedUnits: () => ContestedUnits;
+	getContestedUnitsCount: () => number;
+	hasAnyContestedUnits: () => boolean;
 }
 
 export type BoardStore = BoardState & BoardStateActions & BoardStateSelectors;
@@ -67,6 +82,7 @@ const defaultBoardState: BoardState = {
 	items: {},
 	champions: {},
 	augments: [undefined, undefined, undefined], // Start with 3 slots by default
+	contestedUnits: {},
 };
 
 // Zustand store with persistence
@@ -83,6 +99,36 @@ export const useBoardState = create<BoardStore>()(
 						const newCount = currentCount + 1;
 						if (isValidItemCount(newCount)) {
 							state.items[itemId] = newCount;
+						}
+					})
+				);
+			},
+
+			craftItem: (componentIds: string[], targetItemId: string) => {
+				set(
+					produce(state => {
+						// Check if we have all required components
+						const hasAllComponents = componentIds.every(compId => 
+							(state.items[compId] || 0) > 0
+						);
+
+						if (hasAllComponents) {
+							// Remove one of each component
+							componentIds.forEach(compId => {
+								const currentCount = state.items[compId] || 0;
+								if (currentCount <= 1) {
+									delete state.items[compId];
+								} else {
+									state.items[compId] = currentCount - 1;
+								}
+							});
+
+							// Add the crafted item
+							const currentTargetCount = state.items[targetItemId] || 0;
+							const newTargetCount = currentTargetCount + 1;
+							if (isValidItemCount(newTargetCount)) {
+								state.items[targetItemId] = newTargetCount;
+							}
 						}
 					})
 				);
@@ -186,6 +232,83 @@ export const useBoardState = create<BoardStore>()(
 				);
 			},
 
+			// Contestation management
+			setContestedUnit: (championId: string, level: ContestationLevel | undefined) => {
+				set(
+					produce(state => {
+						if (level === undefined) {
+							delete state.contestedUnits[championId];
+						} else {
+							state.contestedUnits[championId] = level;
+						}
+					})
+				);
+			},
+
+			cycleContestationLevel: (championId: string) => {
+				set(
+					produce(state => {
+						const currentLevel = state.contestedUnits[championId];
+						const levels: (ContestationLevel | undefined)[] = [
+							undefined,
+							'low',
+							'medium',
+							'high',
+							'very-high',
+						];
+						const currentIndex = levels.indexOf(currentLevel);
+						const nextIndex = (currentIndex + 1) % levels.length;
+						const nextLevel = levels[nextIndex];
+
+						if (nextLevel === undefined) {
+							delete state.contestedUnits[championId];
+						} else {
+							state.contestedUnits[championId] = nextLevel;
+						}
+					})
+				);
+			},
+
+			reverseContestationLevel: (championId: string) => {
+				set(
+					produce(state => {
+						const currentLevel = state.contestedUnits[championId];
+						const levels: (ContestationLevel | undefined)[] = [
+							undefined,
+							'low',
+							'medium',
+							'high',
+							'very-high',
+						];
+						const currentIndex = levels.indexOf(currentLevel);
+						const prevIndex = currentIndex <= 0 ? levels.length - 1 : currentIndex - 1;
+						const prevLevel = levels[prevIndex];
+
+						if (prevLevel === undefined) {
+							delete state.contestedUnits[championId];
+						} else {
+							state.contestedUnits[championId] = prevLevel;
+						}
+					})
+				);
+			},
+
+			setContestedUnitsFromPreset: (contestedUnits: ContestedUnits) => {
+				set(
+					produce(state => {
+						state.contestedUnits = { ...contestedUnits };
+					})
+				);
+			},
+
+			clearContestedUnits: () => {
+				set(
+					produce(state => {
+						state.contestedUnits = {};
+					})
+				);
+			},
+
 			// Utility actions
 			clearBoard: () => {
 				set(
@@ -193,6 +316,7 @@ export const useBoardState = create<BoardStore>()(
 						state.items = {};
 						state.champions = {};
 						state.augments = [undefined, undefined, undefined]; // Reset to default 3 slots
+						state.contestedUnits = {};
 					})
 				);
 			},
@@ -221,10 +345,22 @@ export const useBoardState = create<BoardStore>()(
 			hasAnyChampions: (): boolean => {
 				return Object.keys(get().champions).length > 0;
 			},
+
+			getContestedUnits: (): ContestedUnits => {
+				return get().contestedUnits;
+			},
+
+			getContestedUnitsCount: (): number => {
+				return Object.keys(get().contestedUnits).length;
+			},
+
+			hasAnyContestedUnits: (): boolean => {
+				return Object.keys(get().contestedUnits).length > 0;
+			},
 		}),
 		{
 			name: 'tft-board-state',
-			version: 1,
+			version: 3,
 		}
 	)
 );

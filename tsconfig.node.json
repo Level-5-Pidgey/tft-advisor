@@ -27,9 +27,5 @@
 		"resolveJsonModule": true
 	},
 	"include": ["vite.config.ts", "server/**/*"],
-	"exclude": [
-		"server/**/*.test.ts", 
-		"server/**/*.spec.ts",
-		"server/scrapers/tacticstools/**/*"
-	]
+	"exclude": ["server/**/*.test.ts", "server/**/*.spec.ts", "server/scrapers/tacticstools/**/*"]
 }

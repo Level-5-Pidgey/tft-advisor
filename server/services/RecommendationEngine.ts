@@ -2,6 +2,8 @@ import type { BoardState } from '../../src/stores/boardState';
 import type { CompositionRecommendation, CompItem } from '../../src/types/recommendation';
 import type { ScrapedComposition } from '../scrapers/BaseScraper';
 import type { TFTData } from '../../src/types/tft';
+import type { ContestationScoringConfig } from '../../src/types/contestation';
+import { findChampionByName } from '../../src/utils/assetLookup';
 import { CompositionService } from './CompositionService';
 
 export interface ScoringConfig {
@@ -24,10 +26,19 @@ export interface ScoringConfig {
 		traitSynergy: number; // Points for augment synergizing with traits
 		antiSynergy: number; // Penalty for conflicting augments
 	};
+	contestation: ContestationScoringConfig; // Penalties for contested units
+	tierMultipliers: {
+		S: number; // Multiplier for S-tier compositions
+		A: number; // Multiplier for A-tier compositions
+		B: number; // Multiplier for B-tier compositions
+		C: number; // Multiplier for C-tier compositions
+		D: number; // Multiplier for D-tier compositions
+	};
 	weights: {
 		items: number; // Weight multiplier for item score
 		units: number; // Weight multiplier for unit score
 		augments: number; // Weight multiplier for augment score
+		contestation: number; // Weight multiplier for contestation score
 	};
 }
 
@@ -51,10 +62,31 @@ const DEFAULT_SCORING_CONFIG: ScoringConfig = {
 		traitSynergy: 1,
 		antiSynergy: -2,
 	},
+	contestation: {
+		basePenalties: {
+			lowPenalty: -1, // 1-2 players
+			mediumPenalty: -3, // 3-4 players
+			highPenalty: -6, // 5-6 players
+			veryHighPenalty: -10, // 7+ players
+		},
+		importanceMultipliers: {
+			carry: 3.0, // Carry units get 3x penalty (most punishing)
+			highCost: 1.5, // High cost units get 1.5x penalty (moderately punishing)
+			support: 0.5, // Support units get 0.5x penalty (least punishing)
+		},
+	},
+	tierMultipliers: {
+		S: 2.5, // S-tier gets 150% bonus (2.5x total score)
+		A: 2.0, // A-tier gets 100% bonus (2.0x total score)
+		B: 1.5, // B-tier gets 50% bonus (1.5x total score)
+		C: 1.1, // C-tier gets 10% bonus (1.1x total score)
+		D: 0.8, // D-tier gets 20% penalty (0.8x total score)
+	},
 	weights: {
 		items: 1.5,
 		units: 1.0,
 		augments: 1.2,
+		contestation: 1.0,
 	},
 };
 
@@ -64,6 +96,7 @@ export interface ScoringResult {
 		itemScore: number;
 		unitScore: number;
 		augmentScore: number;
+		contestationScore: number;
 		baseScore: number;
 	};
 	itemMatches: Array<{
@@ -75,6 +108,8 @@ export interface ScoringResult {
 		unitName: string;
 		status: 'owned' | 'missing' | 'upgradable';
 		score: number;
+		contestationLevel?: string;
+		contestationPenalty?: number;
 	}>;
 }
 
@@ -134,16 +169,23 @@ export class RecommendationEngine {
 		const itemScore = this.scoreItems(composition, boardState);
 		const unitScore = this.scoreUnits(composition, boardState);
 		const augmentScore = this.scoreAugments(composition, boardState);
+		const contestationScore = this.scoreContestation(composition, boardState);
 
 		// Apply weights
 		const weightedItemScore = itemScore.score * this.config.weights.items;
 		const weightedUnitScore = unitScore.score * this.config.weights.units;
 		const weightedAugmentScore = augmentScore.score * this.config.weights.augments;
+		const weightedContestationScore = contestationScore.score * this.config.weights.contestation;
 
-		// Base score for tier (if available)
-		const baseScore = this.getBaseScore(composition);
+		// Calculate base compatibility score (sum of all weighted scores)
+		const compatibilityScore =
+			weightedItemScore + weightedUnitScore + weightedAugmentScore + weightedContestationScore;
 
-		const totalScore = Math.max(0, weightedItemScore + weightedUnitScore + weightedAugmentScore + baseScore);
+		// Apply tier multiplier to the compatibility score
+		const tierMultiplier = this.getTierMultiplier(composition);
+		const baseScore = Math.max(1, compatibilityScore) * tierMultiplier; // Minimum score of 1 before multiplier
+
+		const totalScore = Math.max(0, baseScore);
 
 		return {
 			totalScore,
@@ -151,10 +193,15 @@ export class RecommendationEngine {
 				itemScore: weightedItemScore,
 				unitScore: weightedUnitScore,
 				augmentScore: weightedAugmentScore,
-				baseScore,
+				contestationScore: weightedContestationScore,
+				baseScore: totalScore, // Now represents final score after tier multiplier
 			},
 			itemMatches: itemScore.matches,
-			unitMatches: unitScore.matches,
+			unitMatches: unitScore.matches.map(match => ({
+				...match,
+				contestationLevel: boardState.contestedUnits?.[match.unitName],
+				contestationPenalty: contestationScore.unitPenalties[match.unitName] || 0,
+			})),
 		};
 	}
 
@@ -258,7 +305,7 @@ export class RecommendationEngine {
 		const itemType = this.isSpecialItem(itemName);
 
 		// Radiant, Artifact, and Ornn items cannot be built from components
-		if (itemType === 'radiant' || itemType === 'artifact' || itemType === 'ornn') {
+		if (itemType === 'radiant' || itemType === 'artifact') {
 			// Apply heavy penalty for missing special items
 			const penalty =
 				itemType === 'radiant'
@@ -371,7 +418,7 @@ export class RecommendationEngine {
 	 * Score augments compatibility
 	 */
 	private scoreAugments(
-		composition: ScrapedComposition,
+		_composition: ScrapedComposition,
 		boardState: BoardState
 	): {
 		score: number;
@@ -392,20 +439,105 @@ export class RecommendationEngine {
 	}
 
 	/**
-	 * Get base score for composition tier
+	 * Score contestation penalties for composition units
 	 */
-	private getBaseScore(composition: ScrapedComposition): number {
-		if (!composition.tier) return 0;
+	private scoreContestation(
+		composition: ScrapedComposition,
+		boardState: BoardState
+	): {
+		score: number;
+		unitPenalties: Record<string, number>;
+	} {
+		let totalScore = 0;
+		const unitPenalties: Record<string, number> = {};
 
-		const tierScores: Record<string, number> = {
-			S: 10,
-			A: 7,
-			B: 5,
-			C: 3,
-			D: 1,
-		};
+		// Focus on late game units for contestation penalties (they're more important)
+		const lateGameUnits = composition.units.late;
 
-		return tierScores[composition.tier.toUpperCase()] || 0;
+		for (const unit of lateGameUnits) {
+			const contestationLevel = boardState.contestedUnits?.[unit.name];
+
+			if (contestationLevel) {
+				// Get base penalty for contestation level
+				let basePenalty = 0;
+				switch (contestationLevel) {
+					case 'low':
+						basePenalty = this.config.contestation.basePenalties.lowPenalty;
+						break;
+					case 'medium':
+						basePenalty = this.config.contestation.basePenalties.mediumPenalty;
+						break;
+					case 'high':
+						basePenalty = this.config.contestation.basePenalties.highPenalty;
+						break;
+					case 'very-high':
+						basePenalty = this.config.contestation.basePenalties.veryHighPenalty;
+						break;
+				}
+
+				// Classify unit importance and get appropriate multiplier
+				const importance = this.classifyUnitImportance(unit);
+				const importanceMultiplier = this.config.contestation.importanceMultipliers[importance];
+
+				// Calculate final penalty
+				const penalty = basePenalty * importanceMultiplier;
+
+				totalScore += penalty;
+				unitPenalties[unit.name] = penalty;
+			}
+		}
+
+		return { score: totalScore, unitPenalties };
+	}
+
+	/**
+	 * Find champion data efficiently using O(1) lookup
+	 */
+	private findChampionInAssets(championName: string): TFTChampion | null {
+		// Use efficient O(1) lookup instead of O(n) search
+		return findChampionByName(championName);
+	}
+
+	/**
+	 * Classify unit importance for contestation scoring
+	 */
+	private classifyUnitImportance(unit: {
+		name: string;
+		stars: number;
+		items?: TFTItem[];
+	}): 'carry' | 'high-cost' | 'support' {
+		// Get unit cost from asset data if available
+		let unitCost = 1; // Default to lowest cost
+		const championData = this.findChampionInAssets(unit.name);
+		if (championData) {
+			unitCost = championData.cost;
+		}
+
+		// Check if unit is a carry (has items or is 3-star)
+		const hasItems = unit.items && unit.items.some(item => item !== null && item !== undefined);
+		const isThreeStar = unit.stars >= 3;
+
+		if (hasItems || isThreeStar) {
+			return 'carry';
+		}
+
+		// Check if unit is high cost (4-5 cost)
+		if (unitCost >= 4) {
+			return 'high-cost';
+		}
+
+		// Otherwise, it's a support unit
+		return 'support';
+	}
+
+	/**
+	 * Get tier multiplier for composition tier
+	 */
+	private getTierMultiplier(composition: ScrapedComposition): number {
+		if (!composition.tier) return 1.0; // No tier info = neutral multiplier
+
+		const tier = composition.tier.toUpperCase() as keyof typeof this.config.tierMultipliers;
+		return this.config.tierMultipliers[tier] || 1.0;
 	}
 
 	/**
@@ -465,7 +597,7 @@ export class RecommendationEngine {
 		statusMap: Map<string, 'available' | 'has_components' | 'missing'>
 	): [CompItem?, CompItem?, CompItem?] {
 		const maxItems = 3;
-		const transformedItems = items.slice(0, maxItems).map(itemName => ({
+		const transformedItems: (CompItem | undefined)[] = items.slice(0, maxItems).map(itemName => ({
 			name: itemName,
 			status: statusMap.get(itemName) || 'missing',
 		}));
@@ -523,36 +655,15 @@ export class RecommendationEngine {
 	/**
 	 * Identify if an item is a special type (radiant, artifact, ornn)
 	 */
-	private isSpecialItem(itemName: string): 'radiant' | 'artifact' | 'ornn' | 'normal' {
+	private isSpecialItem(itemName: string): 'radiant' | 'artifact' | 'normal' {
 		// Check if item is radiant (contains "Radiant" in name)
 		if (itemName.includes('Radiant')) {
 			return 'radiant';
 		}
 
 		// Check if item is artifact using name patterns and asset data
-		if (itemName.includes('TFT_Item_Artifact_')) {
+		if (itemName.includes('Artifact') || itemName.includes('Ornn')) {
 			return 'artifact';
-		}
-
-		// Check asset data for artifact items that might not follow naming convention
-		if (this.assetData) {
-			const item = Object.values(this.assetData.items).find(
-				item => item.name === itemName || item.id === itemName
-			);
-			if (item?.id?.includes('Artifact')) {
-				return 'artifact';
-			}
-		}
-
-		// Check if item is Ornn item
-		if (
-			itemName.includes('Ornn') ||
-			(this.assetData &&
-				Object.values(this.assetData.items).find(
-					item => (item.name === itemName || item.id === itemName) && item.id?.includes('Ornn')
-				))
-		) {
-			return 'ornn';
 		}
 
 		return 'normal';

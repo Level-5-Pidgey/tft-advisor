@@ -1,5 +1,5 @@
 import { ScraperManager, type AggregatedResult } from '../scrapers/ScraperManager';
-import type { ScrapedComposition, ScrapedItemsTuple } from '../scrapers/BaseScraper';
+import type { ScrapedComposition } from '../scrapers/BaseScraper';
 import type { CompositionRecommendation } from '../../src/types/recommendation';
 import type { AssetManager } from '../../src/services/assetManager';
 
@@ -15,10 +15,7 @@ export class CompositionService {
 	private scraperManager: ScraperManager;
 	private isInitialized = false;
 
-	private assetManager: AssetManager;
-
 	constructor(assetManager: AssetManager) {
-		this.assetManager = assetManager;
 		this.scraperManager = new ScraperManager(assetManager, {
 			enabledScrapers: ['metatft'],
 			scrapeOnStartup: true,
@@ -256,24 +253,6 @@ export class CompositionService {
 			return stars as 1 | 2 | 3 | 4;
 		}
 		return 1; // Default to 1 star if invalid
-	}
-
-	/**
-	 * Transform item arrays to our tuple format with CompItem structure
-	 */
-	private transformItems(items: string[]): ScrapedItemsTuple {
-		const maxItems = 3;
-		const transformedItems = items.slice(0, maxItems).map(itemName => ({
-			name: itemName,
-			status: 'missing' as const, // Default status, will be updated by scoring engine
-		}));
-
-		// Pad with undefined to match tuple type
-		while (transformedItems.length < maxItems) {
-			transformedItems.push(undefined);
-		}
-
-		return transformedItems as ScrapedItemsTuple;
 	}
 
 	/**

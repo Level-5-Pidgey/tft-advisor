@@ -1,5 +1,6 @@
 import { createContext, useEffect, useState, useRef, type ReactNode, useCallback } from 'react';
 import { apiService } from '../services/apiService';
+import { initializeAssetLookup } from '../utils/assetLookup';
 import type { TFTData, DownloadProgress } from '../types/tft';
 
 interface AssetContextType {
@@ -177,6 +178,10 @@ export function AssetProvider({ children }: AssetProviderProps) {
 				const updatedStatus = await apiService.getAssetStatus();
 
 				setAssets(data);
+
+				// Initialize efficient lookup maps
+				initializeAssetLookup(data);
+
 				setStats({
 					version: updatedStatus.version,
 					itemCount: updatedStatus.itemCount,

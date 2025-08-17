@@ -62,9 +62,9 @@ export function useUnifiedSearch({ data, searchTerm, maxResults = 20 }: UseUnifi
 				}
 			});
 
-			championsByCost.forEach(({ champion, key }) => {
+			championsByCost.forEach(({ champion }) => {
 				searchData.push({
-					id: key, // Use the full key instead of just champion.id
+					id: champion.id,
 					name: champion.name,
 					type: 'champion',
 					data: champion,

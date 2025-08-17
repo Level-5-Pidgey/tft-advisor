@@ -5,6 +5,11 @@ interface ItemIconProps {
 	item: TFTItem;
 	size?: 'tiny' | 'small' | 'medium' | 'large';
 	onClick?: () => void;
+	draggable?: boolean;
+	onDragStart?: (e: React.DragEvent) => void;
+	onDragOver?: (e: React.DragEvent) => void;
+	onDrop?: (e: React.DragEvent) => void;
+	isDragTarget?: boolean;
 }
 
 const sizeClasses = {
@@ -14,7 +19,16 @@ const sizeClasses = {
 	large: 'w-16 h-16',
 };
 
-export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
+export function ItemIcon({ 
+	item, 
+	size = 'medium', 
+	onClick, 
+	draggable = false,
+	onDragStart,
+	onDragOver,
+	onDrop,
+	isDragTarget = false
+}: ItemIconProps) {
 	const [imagePath, setImagePath] = useState<string | null>(null);
 	const [imageError, setImageError] = useState(false);
 
@@ -30,11 +44,24 @@ export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
 		}
 	}, [item]);
 
+	const handleDragOver = (e: React.DragEvent) => {
+		if (onDragOver) {
+			e.preventDefault();
+			onDragOver(e);
+		}
+	};
+
 	return (
 		<div
-			className={`${sizeClasses[size]} relative cursor-pointer group`}
+			className={`${sizeClasses[size]} relative ${draggable ? 'cursor-move' : 'cursor-pointer'} group ${
+				isDragTarget ? 'ring-2 ring-blue-400' : ''
+			}`}
 			onClick={onClick}
 			title={`${item.name}: ${item.description}`}
+			draggable={draggable}
+			onDragStart={onDragStart}
+			onDragOver={handleDragOver}
+			onDrop={onDrop}
 		>
 			{imagePath && !imageError ? (
 				<img
@@ -48,20 +75,6 @@ export function ItemIcon({ item, size = 'medium', onClick }: ItemIconProps) {
 					{imageError ? item.name.slice(0, 2).toUpperCase() : '...'}
 				</div>
 			)}
-
-			{/* Item tier indicator */}
-			{item.depth && item.depth > 1 && (
-				<div className='absolute -top-1 -right-1 w-3 h-3 bg-yellow-400 rounded-full border border-white text-xs flex items-center justify-center font-bold'>
-					{item.depth}
-				</div>
-			)}
-
-			{/* Component/Completed indicator */}
-			<div
-				className={`absolute -bottom-1 -left-1 w-2 h-2 rounded-full border border-white ${
-					item.isCompleted ? 'bg-green-500' : item.isComponent ? 'bg-blue-500' : 'bg-gray-400'
-				}`}
-			/>
 		</div>
 	);
 }

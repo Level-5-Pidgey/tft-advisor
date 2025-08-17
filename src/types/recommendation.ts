@@ -1,4 +1,4 @@
-import { ChampionStarLevel } from './champion';
+import type { ChampionStarLevel } from './champion';
 
 // Playstyle tags for compositions
 export type PlaystyleTag =

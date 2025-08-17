@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { type TFTData, type TFTItem } from '../../types/tft';
 import { useBoardState } from '../../stores/boardState';
 import { ItemIcon } from '../ItemIcon';
@@ -14,9 +14,30 @@ interface CompactItemProps {
 	itemId: string;
 	onAdd: () => void;
 	onRemove: () => void;
+	isDraggable?: boolean;
+	onDragStart?: (e: React.DragEvent) => void;
+	onDragEnd?: () => void;
+	onDragOver?: (e: React.DragEvent) => void;
+	onDragLeave?: () => void;
+	onDrop?: (e: React.DragEvent) => void;
+	isHovered?: boolean;
+	craftableItemName?: string;
 }
 
-function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
+function CompactItem({ 
+	item, 
+	count, 
+	onAdd, 
+	onRemove, 
+	isDraggable = false, 
+	onDragStart,
+	onDragEnd,
+	onDragOver,
+	onDragLeave,
+	onDrop,
+	isHovered = false,
+	craftableItemName
+}: CompactItemProps) {
 	// Additional safety check - don't render if count is 0 or negative
 	if (!item || count <= 0) {
 		return null;
@@ -32,8 +53,16 @@ function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
 				e.preventDefault();
 				onRemove();
 			}}
-			className='group relative cursor-pointer flex-shrink-0'
+			className={`group relative ${isDraggable ? 'cursor-move' : 'cursor-pointer'} flex-shrink-0 ${
+				isHovered ? 'ring-2 ring-green-400' : ''
+			}`}
 			style={{ width: '90px' }}
+			draggable={isDraggable}
+			onDragStart={onDragStart}
+			onDragEnd={onDragEnd}
+			onDragOver={onDragOver}
+			onDragLeave={onDragLeave}
+			onDrop={onDrop}
 		>
 			{/* Main item container */}
 			<div className='bg-gray-700 border border-gray-600 rounded-lg p-2 hover:bg-gray-600 transition-colors'>
@@ -55,12 +84,21 @@ function CompactItem({ item, count, onAdd, onRemove }: CompactItemProps) {
 					{displayCount > 99 ? '99+' : displayCount}
 				</div>
 			)}
+
+			{/* Craft preview tooltip */}
+			{isHovered && craftableItemName && (
+				<div className='absolute -top-8 left-1/2 transform -translate-x-1/2 bg-green-600 text-white text-xs px-2 py-1 rounded whitespace-nowrap z-20 shadow-lg'>
+					➜ {craftableItemName}
+				</div>
+			)}
 		</div>
 	);
 }
 
 export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSectionProps) => {
-	const { items: ownedItems, addItem, removeItem, getItemTotal } = useBoardState();
+	const { items: ownedItems, addItem, removeItem, getItemTotal, craftItem } = useBoardState();
+	const [draggedComponentId, setDraggedComponentId] = useState<string | null>(null);
+	const [hoverTargetId, setHoverTargetId] = useState<string | null>(null);
 
 	// Get owned items with their data and counts
 	const ownedItemsList = useMemo(() => {
@@ -93,6 +131,62 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 		return { components, completedItems, radiantItems };
 	}, [ownedItemsList]);
 
+	// Find what item can be crafted from two specific components
+	const findCraftableItem = (componentId1: string, componentId2: string): TFTItem | null => {
+		return Object.values(data.items).find(item => {
+			if (!item.composition || item.composition.length !== 2) return false;
+			const comp = item.composition.sort();
+			const input = [componentId1, componentId2].sort();
+			return comp[0] === input[0] && comp[1] === input[1];
+		}) || null;
+	};
+
+	const handleComponentDragStart = (e: React.DragEvent, componentId: string) => {
+		e.dataTransfer.setData('text/plain', componentId);
+		e.dataTransfer.effectAllowed = 'move';
+		setDraggedComponentId(componentId);
+	};
+
+	const handleComponentDragEnd = () => {
+		setDraggedComponentId(null);
+		setHoverTargetId(null);
+	};
+
+	const handleComponentDragOver = (e: React.DragEvent, targetComponentId: string) => {
+		e.preventDefault();
+		
+		const draggedId = e.dataTransfer.getData('text/plain') || draggedComponentId;
+		if (!draggedId || draggedId === targetComponentId) return;
+
+		// Check if these two components can craft something
+		const craftableItem = findCraftableItem(draggedId, targetComponentId);
+		if (craftableItem) {
+			e.dataTransfer.dropEffect = 'move';
+			setHoverTargetId(targetComponentId);
+		} else {
+			e.dataTransfer.dropEffect = 'none';
+		}
+	};
+
+	const handleComponentDragLeave = () => {
+		setHoverTargetId(null);
+	};
+
+	const handleComponentDrop = (e: React.DragEvent, targetComponentId: string) => {
+		e.preventDefault();
+		setHoverTargetId(null);
+		
+		const draggedId = e.dataTransfer.getData('text/plain');
+		if (!draggedId || draggedId === targetComponentId) return;
+
+		// Find what item can be crafted
+		const craftableItem = findCraftableItem(draggedId, targetComponentId);
+		if (craftableItem) {
+			// Craft the item directly
+			craftItem([draggedId, targetComponentId], craftableItem.id);
+		}
+	};
+
 	if (totalItems === 0) {
 		return (
 			<div className={`${className}`}>
@@ -112,20 +206,38 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 			{/* Components grid */}
 			{components.length > 0 && (
 				<div className='mb-3'>
-					<div className='text-xs text-gray-400 mb-1'>Components ({components.length})</div>
+					<div className='text-xs text-gray-400 mb-1'>
+						Components ({components.length}) 
+						<span className='text-gray-500 ml-2'>• Drag one onto another to craft</span>
+					</div>
 					<div className='flex flex-wrap gap-1'>
 						{components
 							.filter(({ item, count }) => item && count > 0)
-							.map(({ item, count, itemId }) => (
-								<CompactItem
-									key={itemId}
-									item={item}
-									count={count}
-									itemId={itemId}
-									onAdd={() => addItem(itemId)}
-									onRemove={() => removeItem(itemId)}
-								/>
-							))}
+							.map(({ item, count, itemId }) => {
+								// Find what would be crafted if dragging to this component
+								const craftableItem = draggedComponentId && draggedComponentId !== itemId 
+									? findCraftableItem(draggedComponentId, itemId)
+									: null;
+
+								return (
+									<CompactItem
+										key={itemId}
+										item={item}
+										count={count}
+										itemId={itemId}
+										onAdd={() => addItem(itemId)}
+										onRemove={() => removeItem(itemId)}
+										isDraggable={true}
+										onDragStart={(e) => handleComponentDragStart(e, itemId)}
+										onDragEnd={handleComponentDragEnd}
+										onDragOver={(e) => handleComponentDragOver(e, itemId)}
+										onDragLeave={handleComponentDragLeave}
+										onDrop={(e) => handleComponentDrop(e, itemId)}
+										isHovered={hoverTargetId === itemId}
+										craftableItemName={craftableItem?.name}
+									/>
+								);
+							})}
 					</div>
 				</div>
 			)}

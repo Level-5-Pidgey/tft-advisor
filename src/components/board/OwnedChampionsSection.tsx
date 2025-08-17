@@ -13,9 +13,15 @@ export const OwnedChampionsSection = memo(({ data, className = '' }: OwnedChampi
 
 	// Get owned champions with their data
 	const ownedChampionsList = useMemo(() => {
+		// Create a lookup map from champion ID to champion data
+		const championsByIdMap = new Map<string, TFTData['champions'][string]>();
+		Object.values(data.champions).forEach(champion => {
+			championsByIdMap.set(champion.id, champion);
+		});
+
 		return Object.entries(ownedChampions)
 			.map(([championId, starLevel]) => ({
-				champion: data.champions[championId],
+				champion: championsByIdMap.get(championId),
 				starLevel,
 				championId,
 			}))

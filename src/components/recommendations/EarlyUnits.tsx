@@ -17,7 +17,7 @@ function getChampionAssetKey(championName: string): string {
 	return `Maps/Shipping/Map22/Sets/TFTSet15/Shop/${championName}`;
 }
 
-export function EarlyUnits({ units, maxUnits = 4 }: EarlyUnitsProps) {
+export function EarlyUnits({ units, maxUnits = 5 }: EarlyUnitsProps) {
 	const { assets } = useAssetContext();
 
 	if (!assets) {

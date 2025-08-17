@@ -8,7 +8,11 @@ export class AssetDownloader {
 	private static readonly TARBALL_BASE_URL = 'https://ddragon.leagueoflegends.com/cdn';
 	private extractionProgressHandler?: (progress: DownloadProgress) => void;
 
-	constructor(private onProgress?: (progress: DownloadProgress) => void) {}
+	private onProgress?: (progress: DownloadProgress) => void;
+
+	constructor(onProgress?: (progress: DownloadProgress) => void) {
+		this.onProgress = onProgress;
+	}
 
 	setExtractionProgressHandler(handler: (progress: DownloadProgress) => void) {
 		this.extractionProgressHandler = handler;

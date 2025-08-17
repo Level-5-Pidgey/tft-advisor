@@ -1,4 +1,5 @@
-import { TFTItem, TFTChampion, TFTTrait, TFTAugment, TFTData, ParseError, DownloadProgress } from '../../types/tft';
+import type { TFTItem, TFTChampion, TFTTrait, TFTAugment, TFTData, DownloadProgress } from '../../types/tft';
+import { ParseError } from '../../types/tft';
 import { FileUtils } from '../../utils/fileUtils';
 
 // Constants
@@ -108,7 +109,7 @@ interface RiotTFTAugment {
 	id: string;
 	name: string;
 	description: string;
-	tier?: number;
+	tier?: number | string; // Can be number (1,2,3) or string ('silver','gold','prismatic')
 	image: {
 		full: string;
 		sprite: string;
@@ -154,7 +155,7 @@ const fetchMetaTFTData = async (setNumber: number): Promise<Record<string, strin
 			throw new Error(`HTTP error! status: ${response.status}`);
 		}
 
-		const data: MetaTFTResponse = await response.json();
+		const data = (await response.json()) as MetaTFTResponse;
 		const compositionMap: Record<string, string[]> = {};
 
 		// Process items and build composition map
@@ -178,7 +179,11 @@ const fetchMetaTFTData = async (setNumber: number): Promise<Record<string, strin
 };
 
 export class AssetParser {
-	constructor(private onProgress?: (progress: DownloadProgress) => void) {}
+	private onProgress?: (progress: DownloadProgress) => void;
+
+	constructor(onProgress?: (progress: DownloadProgress) => void) {
+		this.onProgress = onProgress;
+	}
 
 	async parseAssets(extractedDir: string, version: string): Promise<TFTData> {
 		this.reportProgress({
@@ -467,21 +472,33 @@ export class AssetParser {
 					continue;
 				}
 
-				// Parse tier from image filename roman numerals
+				// Determine tier from source data or fallback to image filename
 				let tier: 'silver' | 'gold' | 'prismatic' = 'silver';
 
-				// Extract tier from image filename (roman numerals)
-				const imageFilename = augment.image?.full || '';
-				if (imageFilename.includes('_III')) {
-					tier = 'prismatic';
-				} else if (imageFilename.includes('_II')) {
-					tier = 'gold';
-				} else if (imageFilename.includes('_I')) {
-					tier = 'silver';
-				} else if (augment.tier) {
-					// Fallback to numeric tier if filename doesn't have roman numerals
-					if (augment.tier === 2) tier = 'gold';
-					else if (augment.tier === 3) tier = 'prismatic';
+				// First, try to use the tier field from the source data
+				if (augment.tier) {
+					if (typeof augment.tier === 'string') {
+						// If tier is already a string, use it directly
+						const tierValue = augment.tier.toLowerCase();
+						if (tierValue === 'silver' || tierValue === 'gold' || tierValue === 'prismatic') {
+							tier = tierValue as 'silver' | 'gold' | 'prismatic';
+						}
+					} else if (typeof augment.tier === 'number') {
+						// If tier is a number, convert it
+						if (augment.tier === 1) tier = 'silver';
+						else if (augment.tier === 2) tier = 'gold';
+						else if (augment.tier === 3) tier = 'prismatic';
+					}
+				} else {
+					// Fallback: Extract tier from image filename (roman numerals)
+					const imageFilename = augment.image?.full || '';
+					if (imageFilename.includes('_III')) {
+						tier = 'prismatic';
+					} else if (imageFilename.includes('_II')) {
+						tier = 'gold';
+					} else if (imageFilename.includes('_I')) {
+						tier = 'silver';
+					}
 				}
 
 				augments[id] = {

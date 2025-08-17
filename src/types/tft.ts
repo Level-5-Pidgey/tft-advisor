@@ -162,39 +162,40 @@ export interface AssetUpdateResult {
 
 // Error types for better error handling
 export class AssetManagerError extends Error {
-	constructor(
-		message: string,
-		public code: string,
-		public recoverable: boolean = true
-	) {
+	public code: string;
+	public recoverable: boolean;
+
+	constructor(message: string, code: string, recoverable: boolean = true) {
 		super(message);
 		this.name = 'AssetManagerError';
+		this.code = code;
+		this.recoverable = recoverable;
 	}
 }
 
 export class NetworkError extends AssetManagerError {
-	constructor(
-		message: string,
-		public url: string
-	) {
+	public url: string;
+
+	constructor(message: string, url: string) {
 		super(message, 'NETWORK_ERROR', true);
+		this.url = url;
 	}
 }
 
 export class ExtractionError extends AssetManagerError {
-	constructor(
-		message: string,
-		public filePath: string
-	) {
+	public filePath: string;
+
+	constructor(message: string, filePath: string) {
 		super(message, 'EXTRACTION_ERROR', true);
+		this.filePath = filePath;
 	}
 }
 
 export class ParseError extends AssetManagerError {
-	constructor(
-		message: string,
-		public filePath: string
-	) {
+	public filePath: string;
+
+	constructor(message: string, filePath: string) {
 		super(message, 'PARSE_ERROR', false);
+		this.filePath = filePath;
 	}
 }

@@ -35,10 +35,13 @@ export class AssetOrganizer {
 		augments: 'augments',
 	} as const;
 
-	constructor(
-		private cacheDirectory: string,
-		private onProgress?: (progress: DownloadProgress) => void
-	) {}
+	private cacheDirectory: string;
+	private onProgress?: (progress: DownloadProgress) => void;
+
+	constructor(cacheDirectory: string, onProgress?: (progress: DownloadProgress) => void) {
+		this.cacheDirectory = cacheDirectory;
+		this.onProgress = onProgress;
+	}
 
 	async organizeAssets(data: TFTData, extractedDir: string): Promise<AssetCache> {
 		this.reportProgress({

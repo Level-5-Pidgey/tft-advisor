@@ -6,7 +6,11 @@ export class VersionChecker {
 	private static readonly VERSIONS_URL = 'https://ddragon.leagueoflegends.com/api/versions.json';
 	private static readonly VERSION_CACHE_FILE = 'version.json';
 
-	constructor(private cacheDirectory: string) {}
+	private cacheDirectory: string;
+
+	constructor(cacheDirectory: string) {
+		this.cacheDirectory = cacheDirectory;
+	}
 
 	async getCurrentVersion(): Promise<string> {
 		try {
