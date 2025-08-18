@@ -33,10 +33,23 @@ export function useUnifiedSearch({ data, searchTerm, maxResults = 20 }: UseUnifi
 	const { fuse } = useMemo(() => {
 		const searchData: SearchResult[] = [];
 
-		// Add items to search data
-		Object.values(data.items).forEach(item => {
+		// Add items to search data (exclude _HR variants to avoid duplicates)
+		Object.entries(data.items).forEach(([key, item]) => {
+			// Skip _HR (High Resolution) variants as they're duplicates with same names
+			if (key.includes('_HR')) return;
+			// Skip items with blank names (placeholders, empty slots, etc.)
+			if (!item.name || item.name.trim() === '') return;
+			// Skip consumable/utility items that aren't part of team compositions
+			if (
+				key.includes('Consumable') ||
+				key.includes('Assist') ||
+				key.includes('Training') ||
+				key.includes('Dummy')
+			)
+				return;
+
 			searchData.push({
-				id: item.id,
+				id: key, // Use the key from data.items, not item.id
 				name: item.name,
 				type: 'item',
 				data: item,
@@ -62,9 +75,9 @@ export function useUnifiedSearch({ data, searchTerm, maxResults = 20 }: UseUnifi
 				}
 			});
 
-			championsByCost.forEach(({ champion }) => {
+			championsByCost.forEach(({ champion, key }) => {
 				searchData.push({
-					id: champion.id,
+					id: key, // Use the key from data.champions, not champion.id
 					name: champion.name,
 					type: 'champion',
 					data: champion,
@@ -74,9 +87,9 @@ export function useUnifiedSearch({ data, searchTerm, maxResults = 20 }: UseUnifi
 		});
 
 		// Add augments to search data
-		Object.values(data.augments).forEach(augment => {
+		Object.entries(data.augments).forEach(([key, augment]) => {
 			searchData.push({
-				id: augment.id,
+				id: key, // Use the key from data.augments, not augment.id
 				name: augment.name,
 				type: 'augment',
 				data: augment,

@@ -38,13 +38,6 @@ export class MetaTFTScraper extends BaseScraper {
 	 */
 	async scrapeCompositions(): Promise<ScraperResult> {
 		try {
-			// TODO: Implement MetaTFT API integration
-			// The MetaTFT scraper should:
-			// 1. Fetch composition data from MetaTFT's API or web scraping
-			// 2. Parse the response data into our ScrapedComposition format
-			// 3. Handle pagination if the API supports it
-			// 4. Apply rate limiting to avoid overwhelming their servers
-
 			const compositions = await this.fetchCompositionsFromAPI();
 
 			return {
@@ -511,10 +504,10 @@ export class MetaTFTScraper extends BaseScraper {
 		}
 
 		// Tier based on average placement
-		if (avgPlacement <= 3.5) return 'S';
-		if (avgPlacement <= 4.0) return 'A';
-		if (avgPlacement <= 4.5) return 'B';
-		if (avgPlacement <= 5.0) return 'C';
+		if (avgPlacement <= 4.0) return 'S';
+		if (avgPlacement <= 4.5) return 'A';
+		if (avgPlacement <= 5.0) return 'B';
+		if (avgPlacement <= 5.5) return 'C';
 		return 'D';
 	}
 }

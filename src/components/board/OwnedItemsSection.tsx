@@ -24,19 +24,19 @@ interface CompactItemProps {
 	craftableItemName?: string;
 }
 
-function CompactItem({ 
-	item, 
-	count, 
-	onAdd, 
-	onRemove, 
-	isDraggable = false, 
+function CompactItem({
+	item,
+	count,
+	onAdd,
+	onRemove,
+	isDraggable = false,
 	onDragStart,
 	onDragEnd,
 	onDragOver,
 	onDragLeave,
 	onDrop,
 	isHovered = false,
-	craftableItemName
+	craftableItemName,
 }: CompactItemProps) {
 	// Additional safety check - don't render if count is 0 or negative
 	if (!item || count <= 0) {
@@ -104,6 +104,14 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 	const ownedItemsList = useMemo(() => {
 		return Object.entries(ownedItems)
 			.filter(([, count]) => count > 0) // Only include items with positive count
+			.filter(([itemId]) => !itemId.includes('_HR')) // Filter out _HR variants to avoid duplicates
+			.filter(
+				([itemId]) =>
+					!itemId.includes('Consumable') &&
+					!itemId.includes('Assist') &&
+					!itemId.includes('Training') &&
+					!itemId.includes('Dummy')
+			) // Filter out consumables
 			.map(([itemId, count]) => ({
 				item: data.items[itemId],
 				count: Math.max(0, count), // Ensure count is never negative
@@ -122,23 +130,34 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 	const totalItems = getItemTotal();
 
 	// Group items by type
-	const { components, completedItems, radiantItems } = useMemo(() => {
+	const { components, completedItems, radiantItems, artifactItems } = useMemo(() => {
 		const components = ownedItemsList.filter(({ item }) => item.isComponent);
-		const completedItems = ownedItemsList.filter(
-			({ item }) => item.isCompleted && !item.name.toLowerCase().includes('radiant')
-		);
 		const radiantItems = ownedItemsList.filter(({ item }) => item.name.toLowerCase().includes('radiant'));
-		return { components, completedItems, radiantItems };
+		const artifactItems = ownedItemsList.filter(
+			({ item }) =>
+				item.isCompleted &&
+				!item.name.toLowerCase().includes('radiant') &&
+				(item.id.includes('Artifact') || item.id.includes('Shimmerscale') || item.id.includes('Ornn'))
+		);
+		const completedItems = ownedItemsList.filter(
+			({ item }) =>
+				item.isCompleted &&
+				!item.name.toLowerCase().includes('radiant') &&
+				!(item.id.includes('Artifact') || item.id.includes('Shimmerscale') || item.id.includes('Ornn'))
+		);
+		return { components, completedItems, radiantItems, artifactItems };
 	}, [ownedItemsList]);
 
 	// Find what item can be crafted from two specific components
 	const findCraftableItem = (componentId1: string, componentId2: string): TFTItem | null => {
-		return Object.values(data.items).find(item => {
-			if (!item.composition || item.composition.length !== 2) return false;
-			const comp = item.composition.sort();
-			const input = [componentId1, componentId2].sort();
-			return comp[0] === input[0] && comp[1] === input[1];
-		}) || null;
+		return (
+			Object.values(data.items).find(item => {
+				if (!item.composition || item.composition.length !== 2) return false;
+				const comp = item.composition.sort();
+				const input = [componentId1, componentId2].sort();
+				return comp[0] === input[0] && comp[1] === input[1];
+			}) || null
+		);
 	};
 
 	const handleComponentDragStart = (e: React.DragEvent, componentId: string) => {
@@ -154,7 +173,7 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 
 	const handleComponentDragOver = (e: React.DragEvent, targetComponentId: string) => {
 		e.preventDefault();
-		
+
 		const draggedId = e.dataTransfer.getData('text/plain') || draggedComponentId;
 		if (!draggedId || draggedId === targetComponentId) return;
 
@@ -175,7 +194,7 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 	const handleComponentDrop = (e: React.DragEvent, targetComponentId: string) => {
 		e.preventDefault();
 		setHoverTargetId(null);
-		
+
 		const draggedId = e.dataTransfer.getData('text/plain');
 		if (!draggedId || draggedId === targetComponentId) return;
 
@@ -207,7 +226,7 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 			{components.length > 0 && (
 				<div className='mb-3'>
 					<div className='text-xs text-gray-400 mb-1'>
-						Components ({components.length}) 
+						Components ({components.length})
 						<span className='text-gray-500 ml-2'>• Drag one onto another to craft</span>
 					</div>
 					<div className='flex flex-wrap gap-1'>
@@ -215,9 +234,10 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 							.filter(({ item, count }) => item && count > 0)
 							.map(({ item, count, itemId }) => {
 								// Find what would be crafted if dragging to this component
-								const craftableItem = draggedComponentId && draggedComponentId !== itemId 
-									? findCraftableItem(draggedComponentId, itemId)
-									: null;
+								const craftableItem =
+									draggedComponentId && draggedComponentId !== itemId
+										? findCraftableItem(draggedComponentId, itemId)
+										: null;
 
 								return (
 									<CompactItem
@@ -228,11 +248,11 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 										onAdd={() => addItem(itemId)}
 										onRemove={() => removeItem(itemId)}
 										isDraggable={true}
-										onDragStart={(e) => handleComponentDragStart(e, itemId)}
+										onDragStart={e => handleComponentDragStart(e, itemId)}
 										onDragEnd={handleComponentDragEnd}
-										onDragOver={(e) => handleComponentDragOver(e, itemId)}
+										onDragOver={e => handleComponentDragOver(e, itemId)}
 										onDragLeave={handleComponentDragLeave}
-										onDrop={(e) => handleComponentDrop(e, itemId)}
+										onDrop={e => handleComponentDrop(e, itemId)}
 										isHovered={hoverTargetId === itemId}
 										craftableItemName={craftableItem?.name}
 									/>
@@ -248,6 +268,27 @@ export const OwnedItemsSection = memo(({ data, className = '' }: OwnedItemsSecti
 					<div className='text-xs text-gray-400 mb-1'>Completed Items ({completedItems.length})</div>
 					<div className='flex flex-wrap gap-1'>
 						{completedItems
+							.filter(({ item, count }) => item && count > 0)
+							.map(({ item, count, itemId }) => (
+								<CompactItem
+									key={itemId}
+									item={item}
+									count={count}
+									itemId={itemId}
+									onAdd={() => addItem(itemId)}
+									onRemove={() => removeItem(itemId)}
+								/>
+							))}
+					</div>
+				</div>
+			)}
+
+			{/* Artifact items grid */}
+			{artifactItems.length > 0 && (
+				<div className='mb-3'>
+					<div className='text-xs text-gray-400 mb-1'>Artifact Items ({artifactItems.length})</div>
+					<div className='flex flex-wrap gap-1'>
+						{artifactItems
 							.filter(({ item, count }) => item && count > 0)
 							.map(({ item, count, itemId }) => (
 								<CompactItem

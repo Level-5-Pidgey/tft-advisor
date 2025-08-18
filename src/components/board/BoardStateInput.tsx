@@ -42,9 +42,7 @@ export const BoardStateInput = memo(({ data, className = '' }: BoardStateInputPr
 						<div className='flex items-center gap-3'>
 							<h2 className='text-xl font-bold text-white'>Contested Units</h2>
 							{contestedCount > 0 && (
-								<span className='text-sm text-gray-400'>
-									{contestedCount} contested
-								</span>
+								<span className='text-sm text-gray-400'>{contestedCount} contested</span>
 							)}
 						</div>
 						<button

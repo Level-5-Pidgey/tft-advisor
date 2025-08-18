@@ -1,5 +1,5 @@
 // Contestation level indicates how many opposing players have a specific unit
-export type ContestationLevel = 'low' | 'medium' | 'high' | 'very-high';
+export type ContestationLevel = 'contested';
 
 // Map of unit names to their contestation level
 export type ContestedUnits = Record<string, ContestationLevel>;
@@ -30,10 +30,7 @@ export type UnitImportance = 'carry' | 'high-cost' | 'support';
 export interface ContestationScoringConfig {
 	// Base penalties by contestation level
 	basePenalties: {
-		lowPenalty: number; // 1-2 players
-		mediumPenalty: number; // 3-4 players
-		highPenalty: number; // 5-6 players
-		veryHighPenalty: number; // 7+ players
+		contestedPenalty: number; // Strong penalty for contested units
 	};
 
 	// Multipliers by unit importance

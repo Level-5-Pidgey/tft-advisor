@@ -1,5 +1,6 @@
 import { memo, useMemo } from 'react';
-import { type TFTData } from '../../types/tft';
+import { type TFTData, type TFTChampion } from '../../types/tft';
+import { type ChampionStarLevel } from '../../types/champion';
 import { useBoardState } from '../../stores/boardState';
 import { HexagonChampion } from '../HexagonChampion';
 
@@ -13,10 +14,11 @@ export const OwnedChampionsSection = memo(({ data, className = '' }: OwnedChampi
 
 	// Get owned champions with their data
 	const ownedChampionsList = useMemo(() => {
-		// Create a lookup map from champion ID to champion data
+		// Create a lookup map from both full key and champion ID to champion data
 		const championsByIdMap = new Map<string, TFTData['champions'][string]>();
-		Object.values(data.champions).forEach(champion => {
-			championsByIdMap.set(champion.id, champion);
+		Object.entries(data.champions).forEach(([key, champion]) => {
+			championsByIdMap.set(key, champion); // Map by full key
+			championsByIdMap.set(champion.id, champion); // Map by champion ID
 		});
 
 		return Object.entries(ownedChampions)
@@ -25,7 +27,10 @@ export const OwnedChampionsSection = memo(({ data, className = '' }: OwnedChampi
 				starLevel,
 				championId,
 			}))
-			.filter(({ champion }) => champion) // Filter out champions that don't exist in data
+			.filter(
+				(item): item is { champion: TFTChampion; starLevel: ChampionStarLevel; championId: string } =>
+					item.champion !== undefined
+			) // Filter out champions that don't exist in data with type guard
 			.sort((a, b) => {
 				// Sort by cost, then by name
 				if (a.champion.cost !== b.champion.cost) {

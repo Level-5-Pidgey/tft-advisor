@@ -1,7 +1,7 @@
 import type { BoardState } from '../../src/stores/boardState';
 import type { CompositionRecommendation, CompItem } from '../../src/types/recommendation';
 import type { ScrapedComposition } from '../scrapers/BaseScraper';
-import type { TFTData } from '../../src/types/tft';
+import type { TFTData, TFTChampion } from '../../src/types/tft';
 import type { ContestationScoringConfig } from '../../src/types/contestation';
 import { findChampionByName } from '../../src/utils/assetLookup';
 import { CompositionService } from './CompositionService';
@@ -64,15 +64,12 @@ const DEFAULT_SCORING_CONFIG: ScoringConfig = {
 	},
 	contestation: {
 		basePenalties: {
-			lowPenalty: -1, // 1-2 players
-			mediumPenalty: -3, // 3-4 players
-			highPenalty: -6, // 5-6 players
-			veryHighPenalty: -10, // 7+ players
+			contestedPenalty: -15, // Strong penalty for contested units
 		},
 		importanceMultipliers: {
-			carry: 3.0, // Carry units get 3x penalty (most punishing)
-			highCost: 1.5, // High cost units get 1.5x penalty (moderately punishing)
-			support: 0.5, // Support units get 0.5x penalty (least punishing)
+			carry: 2.0, // Carry units get 2x penalty
+			highCost: 1.5, // High cost units get 1.5x penalty
+			support: 0.8, // Support units get 0.8x penalty
 		},
 	},
 	tierMultipliers: {
@@ -457,27 +454,18 @@ export class RecommendationEngine {
 		for (const unit of lateGameUnits) {
 			const contestationLevel = boardState.contestedUnits?.[unit.name];
 
-			if (contestationLevel) {
-				// Get base penalty for contestation level
-				let basePenalty = 0;
-				switch (contestationLevel) {
-					case 'low':
-						basePenalty = this.config.contestation.basePenalties.lowPenalty;
-						break;
-					case 'medium':
-						basePenalty = this.config.contestation.basePenalties.mediumPenalty;
-						break;
-					case 'high':
-						basePenalty = this.config.contestation.basePenalties.highPenalty;
-						break;
-					case 'very-high':
-						basePenalty = this.config.contestation.basePenalties.veryHighPenalty;
-						break;
-				}
+			if (contestationLevel === 'contested') {
+				// Get base penalty for contested units
+				const basePenalty = this.config.contestation.basePenalties.contestedPenalty;
 
 				// Classify unit importance and get appropriate multiplier
 				const importance = this.classifyUnitImportance(unit);
-				const importanceMultiplier = this.config.contestation.importanceMultipliers[importance];
+				// Map importance to config key
+				const importanceKey = importance === 'high-cost' ? 'highCost' : importance;
+				const importanceMultiplier =
+					this.config.contestation.importanceMultipliers[
+						importanceKey as keyof typeof this.config.contestation.importanceMultipliers
+					];
 
 				// Calculate final penalty
 				const penalty = basePenalty * importanceMultiplier;
@@ -504,7 +492,7 @@ export class RecommendationEngine {
 	private classifyUnitImportance(unit: {
 		name: string;
 		stars: number;
-		items?: TFTItem[];
+		items?: unknown[]; // Accept unknown items structure
 	}): 'carry' | 'high-cost' | 'support' {
 		// Get unit cost from asset data if available
 		let unitCost = 1; // Default to lowest cost
@@ -514,7 +502,8 @@ export class RecommendationEngine {
 		}
 
 		// Check if unit is a carry (has items or is 3-star)
-		const hasItems = unit.items && unit.items.some(item => item !== null && item !== undefined);
+		const hasItems =
+			unit.items && Array.isArray(unit.items) && unit.items.some(item => item !== null && item !== undefined);
 		const isThreeStar = unit.stars >= 3;
 
 		if (hasItems || isThreeStar) {
@@ -558,6 +547,10 @@ export class RecommendationEngine {
 			itemStatusMap.set(match.itemName, match.status);
 		}
 
+		// Filter out units that don't have valid images
+		const filteredEarlyUnits = composition.units.early.filter(unit => this.hasValidImage(unit.name));
+		const filteredLateUnits = composition.units.late.filter(unit => this.hasValidImage(unit.name));
+
 		return {
 			id: composition.id,
 			name: composition.name,
@@ -565,13 +558,13 @@ export class RecommendationEngine {
 			tier: this.mapTier(composition.tier),
 			playstyle: this.mapPlaystyle(composition.playstyle),
 			units: {
-				early: composition.units.early.map(unit => ({
+				early: filteredEarlyUnits.map(unit => ({
 					name: unit.name,
 					stars: 1,
 					status: unitStatusMap.get(unit.name) || 'missing',
 					items: [],
 				})),
-				late: composition.units.late.map(unit => ({
+				late: filteredLateUnits.map(unit => ({
 					name: unit.name,
 					stars: this.validateStars(unit.stars),
 					status: unitStatusMap.get(unit.name) || 'missing',
@@ -587,6 +580,26 @@ export class RecommendationEngine {
 			traits: composition.traits,
 			guideUrl: composition.guideUrl,
 		};
+	}
+
+	/**
+	 * Check if a unit has a valid image in the asset data
+	 */
+	/**
+	 * Check if a unit has a valid image in the asset data
+	 */
+	private hasValidImage(unitName: string): boolean {
+		if (!this.assetData) {
+			// If no asset data available, allow all units (fallback behavior)
+			return true;
+		}
+
+		// Look for champion by name in the asset data
+		const champion = Object.values(this.assetData.champions).find(
+			champ => champ.name === unitName || champ.id === unitName
+		);
+
+		return champion?.image?.full !== undefined;
 	}
 
 	/**

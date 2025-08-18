@@ -54,7 +54,6 @@ export interface BoardStateActions {
 	// Contestation management
 	setContestedUnit: (championId: string, level: ContestationLevel | undefined) => void;
 	cycleContestationLevel: (championId: string) => void;
-	reverseContestationLevel: (championId: string) => void;
 	setContestedUnitsFromPreset: (contestedUnits: ContestedUnits) => void;
 	clearContestedUnits: () => void;
 
@@ -108,9 +107,7 @@ export const useBoardState = create<BoardStore>()(
 				set(
 					produce(state => {
 						// Check if we have all required components
-						const hasAllComponents = componentIds.every(compId => 
-							(state.items[compId] || 0) > 0
-						);
+						const hasAllComponents = componentIds.every(compId => (state.items[compId] || 0) > 0);
 
 						if (hasAllComponents) {
 							// Remove one of each component
@@ -249,45 +246,12 @@ export const useBoardState = create<BoardStore>()(
 				set(
 					produce(state => {
 						const currentLevel = state.contestedUnits[championId];
-						const levels: (ContestationLevel | undefined)[] = [
-							undefined,
-							'low',
-							'medium',
-							'high',
-							'very-high',
-						];
-						const currentIndex = levels.indexOf(currentLevel);
-						const nextIndex = (currentIndex + 1) % levels.length;
-						const nextLevel = levels[nextIndex];
 
-						if (nextLevel === undefined) {
-							delete state.contestedUnits[championId];
+						// Simple toggle: undefined <-> 'contested'
+						if (currentLevel === undefined) {
+							state.contestedUnits[championId] = 'contested';
 						} else {
-							state.contestedUnits[championId] = nextLevel;
-						}
-					})
-				);
-			},
-
-			reverseContestationLevel: (championId: string) => {
-				set(
-					produce(state => {
-						const currentLevel = state.contestedUnits[championId];
-						const levels: (ContestationLevel | undefined)[] = [
-							undefined,
-							'low',
-							'medium',
-							'high',
-							'very-high',
-						];
-						const currentIndex = levels.indexOf(currentLevel);
-						const prevIndex = currentIndex <= 0 ? levels.length - 1 : currentIndex - 1;
-						const prevLevel = levels[prevIndex];
-
-						if (prevLevel === undefined) {
 							delete state.contestedUnits[championId];
-						} else {
-							state.contestedUnits[championId] = prevLevel;
 						}
 					})
 				);

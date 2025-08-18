@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { type TFTData } from '../../types/tft';
 import { useBoardState } from '../../stores/boardState';
-import { type ContestationLevel, type ContestedUnits } from '../../types/contestation';
+import { type ContestedUnits } from '../../types/contestation';
 import { ChampionIcon } from '../ChampionIcon';
 
 interface ContestationTrackerProps {
@@ -9,50 +9,14 @@ interface ContestationTrackerProps {
 	className?: string;
 }
 
-// Visual styling for each contestation level
-const contestationStyles: Record<
-	ContestationLevel,
-	{
-		color: string;
-		bgColor: string;
-		borderColor: string;
-		textColor: string;
-		description: string;
-		playerCount: string;
-	}
-> = {
-	low: {
-		color: 'text-yellow-400',
-		bgColor: 'bg-yellow-900/30',
-		borderColor: 'border-yellow-400',
-		textColor: 'text-yellow-200',
-		description: 'Low contestation',
-		playerCount: '1-2 players',
-	},
-	medium: {
-		color: 'text-orange-400',
-		bgColor: 'bg-orange-900/30',
-		borderColor: 'border-orange-400',
-		textColor: 'text-orange-200',
-		description: 'Medium contestation',
-		playerCount: '3-4 players',
-	},
-	high: {
-		color: 'text-red-400',
-		bgColor: 'bg-red-900/30',
-		borderColor: 'border-red-400',
-		textColor: 'text-red-200',
-		description: 'High contestation',
-		playerCount: '5-6 players',
-	},
-	'very-high': {
-		color: 'text-red-600',
-		bgColor: 'bg-red-900/50',
-		borderColor: 'border-red-600',
-		textColor: 'text-red-100',
-		description: 'Very high contestation',
-		playerCount: '7+ players',
-	},
+// Visual styling for contested units
+const contestationStyle = {
+	color: 'text-red-400',
+	bgColor: 'bg-red-900/40',
+	borderColor: 'border-red-400',
+	textColor: 'text-red-200',
+	description: 'Contested unit',
+	playerCount: 'Multiple players',
 };
 
 // Preset configurations for common lobby scenarios
@@ -73,7 +37,6 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 	const {
 		contestedUnits,
 		cycleContestationLevel,
-		reverseContestationLevel,
 		setContestedUnitsFromPreset,
 		clearContestedUnits,
 		getContestedUnitsCount,
@@ -107,7 +70,7 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 		[1, 2].forEach(cost => {
 			if (championsByCost[cost]) {
 				championsByCost[cost].forEach(champion => {
-					rerollUnits[champion.id] = 'medium';
+					rerollUnits[champion.id] = 'contested';
 				});
 			}
 		});
@@ -118,7 +81,7 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 		[4, 5].forEach(cost => {
 			if (championsByCost[cost]) {
 				championsByCost[cost].forEach(champion => {
-					fast8Units[champion.id] = 'high';
+					fast8Units[champion.id] = 'contested';
 				});
 			}
 		});
@@ -136,11 +99,6 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 
 	const handleChampionClick = (championId: string) => {
 		cycleContestationLevel(championId);
-	};
-
-	const handleChampionRightClick = (e: React.MouseEvent, championId: string) => {
-		e.preventDefault();
-		reverseContestationLevel(championId);
 	};
 
 	const contestedCount = getContestedUnitsCount();
@@ -179,12 +137,12 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 
 			{/* Legend */}
 			<div className='flex flex-wrap gap-3 text-xs'>
-				{Object.entries(contestationStyles).map(([level, style]) => (
-					<div key={level} className='flex items-center gap-1'>
-						<div className={`w-3 h-3 rounded border ${style.borderColor} ${style.bgColor}`} />
-						<span className={style.textColor}>{style.playerCount}</span>
-					</div>
-				))}
+				<div className='flex items-center gap-1'>
+					<div
+						className={`w-3 h-3 rounded border ${contestationStyle.borderColor} ${contestationStyle.bgColor}`}
+					/>
+					<span className={contestationStyle.textColor}>{contestationStyle.description}</span>
+				</div>
 			</div>
 
 			{/* Champions grid organized by cost */}
@@ -218,50 +176,46 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 
 							<div className='grid grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2'>
 								{champions.map(champion => {
-									const contestationLevel = contestedUnits[champion.id];
-									const style = contestationLevel ? contestationStyles[contestationLevel] : null;
+									const isContested = contestedUnits[champion.id] === 'contested';
 
 									return (
 										<div
 											key={champion.id}
 											className='relative group cursor-pointer flex items-center gap-2 p-2 rounded-lg transition-all duration-200 hover:bg-gray-800/50'
 											onClick={() => handleChampionClick(champion.id)}
-											onContextMenu={(e) => handleChampionRightClick(e, champion.id)}
-											title={`${champion.name}${contestationLevel ? ` - ${style?.description} (${style?.playerCount})` : ' - Click to mark as contested, right-click to decrease'}`}
+											title={`${champion.name} - Click to ${isContested ? 'remove from' : 'mark as'} contested`}
 										>
 											<div
 												className={`relative transition-all duration-200 rounded-lg overflow-hidden flex-shrink-0
-												${
-													contestationLevel
-														? `${style?.bgColor} ${style?.borderColor} border-2 shadow-lg`
-														: 'border border-gray-600 hover:border-gray-400'
-												}`}
+											${
+												isContested
+													? `${contestationStyle.bgColor} ${contestationStyle.borderColor} border-2 shadow-lg`
+													: 'border border-gray-600 hover:border-gray-400'
+											}`}
 											>
-												<ChampionIcon champion={champion} size='small' className='w-12 h-12' />
+												<ChampionIcon champion={champion} size='small' />
 
 												{/* Contestation indicator */}
-												{contestationLevel && (
+												{isContested && (
 													<div
 														className={`absolute -top-1 -right-1 w-4 h-4 rounded-full 
-														${style?.bgColor} ${style?.borderColor} border flex items-center justify-center`}
+												${contestationStyle.bgColor} ${contestationStyle.borderColor} border flex items-center justify-center`}
 													>
-														<span className={`text-xs font-bold ${style?.textColor}`}>
-															{contestationLevel === 'low'
-																? '2'
-																: contestationLevel === 'medium'
-																	? '4'
-																	: contestationLevel === 'high'
-																		? '6'
-																		: '7+'}
+														<span
+															className={`text-xs font-bold ${contestationStyle.textColor}`}
+														>
+															⚠️
 														</span>
 													</div>
 												)}
 											</div>
-											
+
 											{/* Champion name */}
-											<span className={`text-sm font-medium flex-1 min-w-0 ${
-												contestationLevel ? style?.textColor : 'text-gray-300'
-											}`}>
+											<span
+												className={`text-sm font-medium flex-1 min-w-0 ${
+													isContested ? contestationStyle.textColor : 'text-gray-300'
+												}`}
+											>
 												{champion.name}
 											</span>
 										</div>
@@ -275,7 +229,7 @@ export const ContestationTracker = memo(({ data, className = '' }: ContestationT
 
 			{/* Usage hint */}
 			<div className='text-xs text-gray-500 mt-4'>
-				Left-click to increase contestation level, right-click to decrease. Cycle: None ⇄ Low ⇄ Medium ⇄ High ⇄ Very High
+				Click to toggle contested status. Contested units receive a strong penalty in recommendations.
 			</div>
 		</div>
 	);

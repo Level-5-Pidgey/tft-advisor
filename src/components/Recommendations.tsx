@@ -13,14 +13,16 @@ export function Recommendations({ className }: RecommendationsProps) {
 	const items = useBoardState(state => state.items);
 	const champions = useBoardState(state => state.champions);
 	const augments = useBoardState(state => state.augments);
+	const contestedUnits = useBoardState(state => state.contestedUnits);
 
 	const boardState = useMemo(
 		() => ({
 			items,
 			champions,
 			augments,
+			contestedUnits,
 		}),
-		[items, champions, augments]
+		[items, champions, augments, contestedUnits]
 	);
 
 	// Get recommendations based on board state

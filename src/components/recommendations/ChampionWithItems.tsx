@@ -4,6 +4,7 @@ import { useAssetContext } from '../../hooks/useAssetContext';
 import { findChampionByName } from '../../utils/assetLookup';
 import type { CompItem, CompUnit } from '../../types/recommendation';
 import type { ContestationLevel } from '../../types/contestation';
+import type { TFTChampion } from '../../types/tft';
 
 interface ChampionWithItemsProps {
 	unit: CompUnit;
@@ -36,39 +37,11 @@ function classifyUnitImportance(unit: CompUnit, championData?: TFTChampion): 'ca
 }
 
 // Contestation styling configuration
-const contestationStyles: Record<
-	ContestationLevel,
-	{
-		borderColor: string;
-		bgColor: string;
-		textColor: string;
-		playerCount: string;
-	}
-> = {
-	low: {
-		borderColor: 'border-yellow-400',
-		bgColor: 'bg-yellow-900/50',
-		textColor: 'text-yellow-200',
-		playerCount: '2',
-	},
-	medium: {
-		borderColor: 'border-orange-400',
-		bgColor: 'bg-orange-900/50',
-		textColor: 'text-orange-200',
-		playerCount: '4',
-	},
-	high: {
-		borderColor: 'border-red-400',
-		bgColor: 'bg-red-900/50',
-		textColor: 'text-red-200',
-		playerCount: '6',
-	},
-	'very-high': {
-		borderColor: 'border-red-600',
-		bgColor: 'bg-red-900/70',
-		textColor: 'text-red-100',
-		playerCount: '7+',
-	},
+const contestationStyle = {
+	borderColor: 'border-red-400',
+	bgColor: 'bg-red-900/50',
+	textColor: 'text-red-200',
+	playerCount: 'Contested',
 };
 
 export function ChampionWithItems({
@@ -97,13 +70,9 @@ export function ChampionWithItems({
 	}
 
 	// Determine if champion should be grayscale
+	// Only apply grayscale if the unit is actually missing, not if we have it at higher star level
 	const isChampionMissing = unit.status === 'missing';
 	const isChampionUpgradable = unit.status === 'upgradable';
-
-	// DEBUG: Log unit status for debugging
-	console.log(
-		`[DEBUG] Unit ${unit.name}: status=${unit.status}, stars=${unit.stars}, grayscale=${isChampionMissing}`
-	);
 
 	// Filter out null/undefined items and only render slots for actual items
 	const actualItems = unit.items.filter((item): item is CompItem => item !== null && item !== undefined);
@@ -142,51 +111,14 @@ export function ChampionWithItems({
 			>
 				<HexagonChampion champion={championData} starLevel={unit.stars} size={size} traits={assets.traits} />
 
-				{/* Upgradable indicator - top right */}
-				{isChampionUpgradable && !contestationLevel && (
-					<div
-						className='absolute top-0 right-0 w-4.5 h-4.5 rounded-full flex bg-yellow-400 text-black items-center justify-center text-m shadow-xl'
-						title='Can be upgraded'
-						style={{
-							transform: 'translate(-10%, 15%)',
-							textShadow: '0 1px 0 rgba(0,0,0,0.2)',
-						}}
-					>
-						↗
-					</div>
-				)}
-
-				{/* Contestation indicator - top left when alone, top right when no upgradable */}
-				{contestationLevel && !isChampionUpgradable && (
-					<div
-						className={`absolute top-0 right-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xl border-2
-							${contestationStyles[contestationLevel].bgColor} 
-							${contestationStyles[contestationLevel].borderColor}
-							${contestationStyles[contestationLevel].textColor}`}
-						title={`Contested by ${contestationStyles[contestationLevel].playerCount} players
-${importanceLabels[unitImportance]} - ${importanceDescriptions[unitImportance]}${
-							contestationPenalty
-								? `
-Penalty: ${contestationPenalty}`
-								: ''
-						}`}
-						style={{
-							transform: 'translate(-10%, 15%)',
-							textShadow: '0 1px 0 rgba(0,0,0,0.5)',
-						}}
-					>
-						{contestationStyles[contestationLevel].playerCount}
-					</div>
-				)}
-
-				{/* Contestation indicator - top left when upgradable is present */}
-				{contestationLevel && isChampionUpgradable && (
+				{/* Contestation indicator - always top left when present */}
+				{contestationLevel === 'contested' && (
 					<div
 						className={`absolute top-0 left-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shadow-xl border-2
-							${contestationStyles[contestationLevel].bgColor} 
-							${contestationStyles[contestationLevel].borderColor}
-							${contestationStyles[contestationLevel].textColor}`}
-						title={`Contested by ${contestationStyles[contestationLevel].playerCount} players
+							${contestationStyle.bgColor} 
+							${contestationStyle.borderColor}
+							${contestationStyle.textColor}`}
+						title={`${contestationStyle.playerCount}
 ${importanceLabels[unitImportance]} - ${importanceDescriptions[unitImportance]}${
 							contestationPenalty
 								? `
@@ -198,12 +130,12 @@ Penalty: ${contestationPenalty}`
 							textShadow: '0 1px 0 rgba(0,0,0,0.5)',
 						}}
 					>
-						{contestationStyles[contestationLevel].playerCount}
+						⚠️
 					</div>
 				)}
 
-				{/* Upgradable indicator when contestation is present - top right */}
-				{isChampionUpgradable && contestationLevel && (
+				{/* Upgradable indicator - always top right when present */}
+				{isChampionUpgradable && (
 					<div
 						className='absolute top-0 right-0 w-4.5 h-4.5 rounded-full flex bg-yellow-400 text-black items-center justify-center text-m shadow-xl'
 						title='Can be upgraded'

@@ -19,15 +19,15 @@ const sizeClasses = {
 	large: 'w-16 h-16',
 };
 
-export function ItemIcon({ 
-	item, 
-	size = 'medium', 
-	onClick, 
+export function ItemIcon({
+	item,
+	size = 'medium',
+	onClick,
 	draggable = false,
 	onDragStart,
 	onDragOver,
 	onDrop,
-	isDragTarget = false
+	isDragTarget = false,
 }: ItemIconProps) {
 	const [imagePath, setImagePath] = useState<string | null>(null);
 	const [imageError, setImageError] = useState(false);

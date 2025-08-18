@@ -97,24 +97,15 @@ export function RecommendationCard({
 
 				{/* Contestation warning */}
 				{(() => {
-					const contestedUnitsInComp = sortedLateUnits.filter(unit => contestedUnits[unit.name]);
-					const highlyContestedUnits = contestedUnitsInComp.filter(
-						unit => contestedUnits[unit.name] === 'high' || contestedUnits[unit.name] === 'very-high'
+					const contestedUnitsInComp = sortedLateUnits.filter(
+						unit => contestedUnits[unit.name] === 'contested'
 					);
 
 					if (contestedUnitsInComp.length > 0) {
 						return (
 							<div className='px-3 pb-2'>
-								<div
-									className={`text-xs px-2 py-1 rounded border ${
-										highlyContestedUnits.length > 0
-											? 'bg-red-900/30 border-red-400/50 text-red-200'
-											: 'bg-orange-900/30 border-orange-400/50 text-orange-200'
-									}`}
-								>
-									{highlyContestedUnits.length > 0
-										? `⚠️ High contestation: ${highlyContestedUnits.length} units heavily contested`
-										: `⚠️ Moderate contestation: ${contestedUnitsInComp.length} units contested`}
+								<div className='text-xs px-2 py-1 rounded border bg-red-900/30 border-red-400/50 text-red-200'>
+									⚠️ Contestation penalty: {contestedUnitsInComp.length} units contested
 								</div>
 							</div>
 						);
