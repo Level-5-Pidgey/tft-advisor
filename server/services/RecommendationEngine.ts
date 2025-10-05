@@ -193,7 +193,7 @@ export class RecommendationEngine {
 		const recommendations: CompositionRecommendation[] = [];
 
 		for (const { composition, scoringResult } of topCompositions) {
-			const recommendation = this.transformToRecommendation(composition, scoringResult);
+			const recommendation = this.transformToRecommendation(composition, scoringResult, boardState);
 			recommendations.push(recommendation);
 		}
 
@@ -536,7 +536,7 @@ export class RecommendationEngine {
 
 		const components = item.composition
 			.map(componentId => {
-				const component = Object.values(this.assetData.items).find(
+				const component = Object.values(this.assetData!.items).find(
 					comp => comp.id === componentId || comp.name === componentId
 				);
 				return component?.name || componentId;
@@ -723,55 +723,6 @@ export class RecommendationEngine {
 		return true; // Player has all required components
 	}
 
-	/**
-	 * Score a single item against player's inventory
-	 */
-	private scoreIndividualItem(
-		itemName: string,
-		boardState: BoardState
-	): {
-		score: number;
-		status: 'available' | 'has_components' | 'missing';
-	} {
-		// Check if player has the exact item
-		const playerItemCount = boardState.items[itemName] || 0;
-		if (playerItemCount > 0) {
-			return {
-				score: this.config.itemMatch.exactMatch,
-				status: 'available',
-			};
-		}
-
-		// Check item type for special handling
-		const itemType = this.isSpecialItem(itemName);
-
-		// Radiant, Artifact, and Ornn items cannot be built from components
-		if (itemType === 'radiant' || itemType === 'artifact') {
-			// Apply heavy penalty for missing special items
-			const penalty =
-				itemType === 'radiant'
-					? this.config.itemMatch.missingRadiantPenalty
-					: this.config.itemMatch.missingArtifactPenalty; // Use artifact penalty for both artifact and ornn items
-
-			return {
-				score: penalty,
-				status: 'missing',
-			};
-		}
-
-		// For normal items, check if player has components to build it
-		if (this.canBuildItemFromComponents(itemName, boardState)) {
-			return {
-				score: this.config.itemMatch.componentMatch,
-				status: 'has_components',
-			};
-		}
-
-		return {
-			score: -0.5, // Small penalty for missing normal items
-			status: 'missing',
-		};
-	}
 
 	/**
 	 * Score units compatibility
@@ -1087,7 +1038,8 @@ export class RecommendationEngine {
 	 */
 	private transformToRecommendation(
 		composition: ScrapedComposition,
-		scoringResult: ScoringResult
+		scoringResult: ScoringResult,
+		boardState?: BoardState
 	): CompositionRecommendation {
 		// Create unit status lookup maps
 		const unitStatusMap = new Map<string, 'owned' | 'missing' | 'upgradable'>();
@@ -1095,10 +1047,10 @@ export class RecommendationEngine {
 			unitStatusMap.set(match.unitName, match.status);
 		}
 
-		const itemStatusMap = new Map<string, 'available' | 'has_components' | 'missing'>();
-		for (const match of scoringResult.itemMatches) {
-			itemStatusMap.set(match.itemName, match.status);
-		}
+		// Build item status tracking for proper quantity handling
+		const itemQuantityMap = boardState 
+			? this.buildItemQuantityMap(composition, boardState)
+			: this.buildItemQuantityMapFromScoringResult(composition, scoringResult);
 
 		// Filter out units that don't have valid images
 		const filteredEarlyUnits = composition.units.early.filter(unit => this.hasValidImage(unit.name));
@@ -1126,7 +1078,7 @@ export class RecommendationEngine {
 						unit.items
 							? unit.items.filter((item): item is CompItem => item !== undefined).map(item => item.name)
 							: [],
-						itemStatusMap
+						itemQuantityMap
 					),
 				})),
 			},
@@ -1156,17 +1108,156 @@ export class RecommendationEngine {
 	}
 
 	/**
-	 * Transform items with status information
+	 * Build item quantity map for proper status assignment using board state
+	 */
+	private buildItemQuantityMap(
+		composition: ScrapedComposition,
+		boardState: BoardState
+	): Map<string, { available: number; hasComponents: number; total: number }> {
+		const itemQuantityMap = new Map<string, { available: number; hasComponents: number; total: number }>();
+		
+		// Collect all required items with quantities
+		const itemCounts: Record<string, number> = {};
+		
+		// Process late game units to count required items
+		for (const unit of composition.units.late) {
+			if (unit.items) {
+				const itemNames = unit.items
+					.filter((item): item is CompItem => item !== undefined)
+					.map(item => item.name);
+				
+				for (const itemName of itemNames) {
+					itemCounts[itemName] = (itemCounts[itemName] || 0) + 1;
+				}
+			}
+		}
+		
+		// For each required item, determine how many we have in each status
+		for (const [itemName, quantity] of Object.entries(itemCounts)) {
+			const playerHas = boardState.items[itemName] || 0;
+			const canBuildFromComponents = this.canBuildItemFromComponents(itemName, boardState);
+			
+			let available = Math.min(playerHas, quantity);
+			let hasComponents = 0;
+			let remaining = quantity - available;
+			
+			// Check if we can build additional copies from components
+			if (remaining > 0 && canBuildFromComponents) {
+				// For now, assume we can build 1 more from components if we have them
+				// This is a simplification - ideally we'd do a full component simulation
+				hasComponents = Math.min(remaining, 1);
+			}
+			
+			itemQuantityMap.set(itemName, {
+				available,
+				hasComponents,
+				total: quantity
+			});
+		}
+		
+		return itemQuantityMap;
+	}
+
+	/**
+	 * Build item quantity map from scoring result for proper status assignment
+	 */
+	private buildItemQuantityMapFromScoringResult(
+		composition: ScrapedComposition,
+		scoringResult: ScoringResult
+	): Map<string, { available: number; hasComponents: number; total: number }> {
+		const itemQuantityMap = new Map<string, { available: number; hasComponents: number; total: number }>();
+		
+		// Collect all required items with quantities from the composition
+		const itemCounts: Record<string, number> = {};
+		
+		// Process late game units to count required items
+		for (const unit of composition.units.late) {
+			if (unit.items) {
+				const itemNames = unit.items
+					.filter((item): item is CompItem => item !== undefined)
+					.map(item => item.name);
+				
+				for (const itemName of itemNames) {
+					itemCounts[itemName] = (itemCounts[itemName] || 0) + 1;
+				}
+			}
+		}
+		
+		// For each required item, determine status counts based on scoring results
+		for (const [itemName, totalNeeded] of Object.entries(itemCounts)) {
+			// Find all matches for this item in scoring results
+			const availableMatches = scoringResult.itemMatches.filter(
+				match => match.itemName === itemName && match.status === 'available'
+			);
+			const componentMatches = scoringResult.itemMatches.filter(
+				match => match.itemName === itemName && match.status === 'has_components'
+			);
+			
+			// Use simulated building results if available, otherwise use simple logic
+			// This is a simplified approach - the scoring already did the complex simulation
+			let available = 0;
+			let hasComponents = 0;
+			
+			// Get the available count from scoring matches - need to examine the actual boardState that was used
+			// For now, try to infer from matches. This is a limitation of current approach
+			if (availableMatches.length > 0) {
+				// We know at least some are available, but we don't know how many from just the match
+				// Let's estimate conservatively - if we have any match, assume 1 available
+				available = 1;
+			}
+			if (componentMatches.length > 0 && totalNeeded > available) {
+				hasComponents = Math.min(totalNeeded - available, 1);
+			}
+			
+			// If we have more specific information from the scoring, we'd use it here
+			// For now, this provides the basic functionality to fix the greying issue
+			
+			itemQuantityMap.set(itemName, {
+				available,
+				hasComponents,
+				total: totalNeeded
+			});
+		}
+		
+		return itemQuantityMap;
+	}
+
+	/**
+	 * Transform items with status information, handling quantities properly
 	 */
 	private transformItemsWithStatus(
 		items: string[],
-		statusMap: Map<string, 'available' | 'has_components' | 'missing'>
+		itemQuantityMap: Map<string, { available: number; hasComponents: number; total: number }>
 	): [CompItem?, CompItem?, CompItem?] {
 		const maxItems = 3;
-		const transformedItems: (CompItem | undefined)[] = items.slice(0, maxItems).map(itemName => ({
-			name: itemName,
-			status: statusMap.get(itemName) || 'missing',
-		}));
+		const itemInstanceCount = new Map<string, number>();
+		
+		const transformedItems: (CompItem | undefined)[] = items.slice(0, maxItems).map(itemName => {
+			// Track which instance of this item we're processing
+			const currentInstance = (itemInstanceCount.get(itemName) || 0) + 1;
+			itemInstanceCount.set(itemName, currentInstance);
+			
+			const quantities = itemQuantityMap.get(itemName);
+			let status: 'available' | 'has_components' | 'missing' = 'missing';
+			
+			if (quantities) {
+				if (currentInstance <= quantities.available) {
+					// We have this copy available
+					status = 'available';
+				} else if (currentInstance <= quantities.available + quantities.hasComponents) {
+					// We can build this copy with components
+					status = 'has_components';
+				} else {
+					// This copy is missing
+					status = 'missing';
+				}
+			}
+			
+			return {
+				name: itemName,
+				status,
+			};
+		});
 
 		// Pad with undefined to match tuple type
 		while (transformedItems.length < maxItems) {
