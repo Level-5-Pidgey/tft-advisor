@@ -1,69 +1,57 @@
-# React + TypeScript + Vite
+# TFT Advisor
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+I suck at deciding what composition to go during my TFT games, so I made this app to help me pick based on stats provided by websites such as MetaTFT.
 
-Currently, two official plugins are available:
+This app is a full-stack application built with the following technologies:
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+*   **Frontend:** React, Vite, TypeScript, Tailwind CSS
+*   **Backend:** Bun, Hono, TypeScript
+*   **Package Manager:** bun
 
-## Expanding the ESLint configuration
+It provides the following features:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+*   **Composition Recommendations:** Get recommendations for powerful TFT compositions based on the current meta.
+*   **Item Recommendations:** Find the best items for your champions.
+*   **Champion Information:** View detailed information about champions and their traits.
+*   **Owned Champions and Items:** Keep track of your current champions and items to get personalized recommendations.
 
-```js
-export default tseslint.config([
-	globalIgnores(['dist']),
-	{
-		files: ['**/*.{ts,tsx}'],
-		extends: [
-			// Other configs...
+## Getting Started
 
-			// Remove tseslint.configs.recommended and replace with this
-			...tseslint.configs.recommendedTypeChecked,
-			// Alternatively, use this for stricter rules
-			...tseslint.configs.strictTypeChecked,
-			// Optionally, add this for stylistic rules
-			...tseslint.configs.stylisticTypeChecked,
+To get a local copy up and running, follow these simple steps.
 
-			// Other configs...
-		],
-		languageOptions: {
-			parserOptions: {
-				project: ['./tsconfig.node.json', './tsconfig.app.json'],
-				tsconfigRootDir: import.meta.dirname,
-			},
-			// other options...
-		},
-	},
-]);
+### Prerequisites
+
+*   Bun
+    ```sh
+    curl -fsSL https://bun.sh/install | bash
+    ```
+
+### Installation
+
+1.  Clone the repo
+    ```sh
+    git clone https://github.com/your_username/tft-advisor.git
+    ```
+2.  Install BUN packages
+    ```sh
+    bun install
+    ```
+
+### Running the Application
+
+To run the application locally, you need to start both the frontend and the backend server. The following command will start both concurrently:
+
+```sh
+bun run dev:full
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+This will start the backend server on `http://localhost:3000` and the frontend development server on `http://localhost:5173`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x';
-import reactDom from 'eslint-plugin-react-dom';
+## Project Structure
 
-export default tseslint.config([
-	globalIgnores(['dist']),
-	{
-		files: ['**/*.{ts,tsx}'],
-		extends: [
-			// Other configs...
-			// Enable lint rules for React
-			reactX.configs['recommended-typescript'],
-			// Enable lint rules for React DOM
-			reactDom.configs.recommended,
-		],
-		languageOptions: {
-			parserOptions: {
-				project: ['./tsconfig.node.json', './tsconfig.app.json'],
-				tsconfigRootDir: import.meta.dirname,
-			},
-			// other options...
-		},
-	},
-]);
-```
+The project is organized as a monorepo with the frontend and backend code in separate directories.
+
+*   `src/`: Contains the frontend React application.
+*   `server/`: Contains the backend Hono server.
+*   `public/`: Contains static assets for the frontend.
+*   `package.json`: Defines the project's dependencies and scripts.
